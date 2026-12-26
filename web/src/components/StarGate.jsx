@@ -9,6 +9,10 @@
 //                      history).
 //
 // Either way it has to be answered before the site can be used again.
+//
+// The thank-you version is temporary: the owner plans to delete it (wroteIn, `thanked`
+// and its copy) once the people who sent feedback have starred the repo. Nothing here
+// can confirm that, so it's a judgement call, made from the star count.
 // The site can't see GitHub stars (sign-in is Google), so this runs on trust: "Star on
 // GitHub" opens the repo in a new tab, and "I've starred it" then lets them in, for
 // good, in this browser. Whether it works shows in the repo's star count.
