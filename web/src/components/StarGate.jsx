@@ -1,9 +1,14 @@
-// A one-time "star us on GitHub" request for people who use Find Jobs a lot.
+// A one-time "star us on GitHub" request, in two versions:
 //
-// Once this browser has opened more than USES roles (lib/seen.js, which sign-in also
-// fills with the account's history), the site asks for a star on the GitHub repo
-// before it can be used again. It replaces the one-time feedback request.
+//   already wrote in   Anyone who has sent feedback from this browser (the header's
+//                      form, the $1 test's "feedback instead", or the feedback request
+//                      that came before this) is thanked for it and asked for a star,
+//                      however much they have used the site.
+//   heavy users        Anyone else, once this browser has opened more than USES roles
+//                      (lib/seen.js, which sign-in also fills with the account's
+//                      history).
 //
+// Either way it has to be answered before the site can be used again.
 // The site can't see GitHub stars (sign-in is Google), so this runs on trust: "Star on
 // GitHub" opens the repo in a new tab, and "I've starred it" then lets them in, for
 // good, in this browser. Whether it works shows in the repo's star count.
@@ -20,16 +25,25 @@ import {
 const KEY = "vc-star-gate";
 const USES = 10; // asked once more than this many roles have been opened
 
+function read(key) {
+  try { return JSON.parse(localStorage.getItem(key)); } catch { return null; }
+}
 function starredBefore() {
-  try { return Boolean(JSON.parse(localStorage.getItem(KEY))?.starred); } catch { return false; }
+  return Boolean(read(KEY)?.starred);
+}
+function wroteIn() {
+  let header = null;
+  try { header = localStorage.getItem("vc-directory-feedback-sent"); } catch { /* private mode */ }
+  return header === "1" || Boolean(read("vc-feedback-gate")?.sent) || Boolean(read("vc-pay-intent")?.feedback);
 }
 
 export default function StarGate() {
   const opened = Object.keys(useSeen()).length;
   const [done, setDone] = useState(starredBefore);
   const [visited, setVisited] = useState(false); // opened GitHub in this visit
+  const [thanked] = useState(wroteIn); // decided at load, so it can't switch mid-visit
 
-  if (done || opened <= USES) return null;
+  if (done || !(thanked || opened > USES)) return null;
 
   const finish = () => {
     try { localStorage.setItem(KEY, JSON.stringify({ starred: Date.now() })); } catch { /* private mode: asked again next visit */ }
@@ -50,12 +64,25 @@ export default function StarGate() {
         onOpenAutoFocus={(e) => { e.preventDefault(); e.currentTarget.focus(); }}
       >
         <DialogHeader className="gap-2">
-          <DialogTitle className="text-lg font-semibold">Star Find Jobs on GitHub</DialogTitle>
-          <DialogDescription>
-            Find Jobs is free and open source. You've opened {opened} roles here: a star
-            on GitHub is how other job seekers find it. One click, then you're back to
-            your search.
-          </DialogDescription>
+          {thanked ? (
+            <>
+              <DialogTitle className="text-lg font-semibold">Thank you for your feedback</DialogTitle>
+              <DialogDescription>
+                One last request: please star the Find Jobs repository on GitHub. Every
+                star helps build the developer community behind it, and that means more
+                jobs on the site.
+              </DialogDescription>
+            </>
+          ) : (
+            <>
+              <DialogTitle className="text-lg font-semibold">Star Find Jobs on GitHub</DialogTitle>
+              <DialogDescription>
+                Find Jobs is free and open source. You've opened {opened} roles here: a star
+                on GitHub is how other job seekers find it. One click, then you're back to
+                your search.
+              </DialogDescription>
+            </>
+          )}
         </DialogHeader>
         {visited && (
           <p className="text-sm text-muted-foreground" aria-live="polite">
