@@ -12,9 +12,9 @@
 // Anywhere else (the dev server, the integration test): a directory, RESUME_FILE_DIR,
 // default data/resume-files/ at the repo root, which git ignores.
 //
-// Deleting a resume keeps its row (match-store.cjs), so its file is not removed either;
-// it is tagged deleted=true, and the bucket's lifecycle rule erases tagged files 30 days
-// later. Locally the file moves to a deleted/ folder instead.
+// Deleting a resume deletes its file straight away (remove). If that fails, the file is
+// tagged deleted=true instead (markDeleted), and the bucket's lifecycle rule erases
+// tagged files 30 days later. Locally a tagged file moves to a deleted/ folder.
 
 const fs = require("fs");
 const path = require("path");

@@ -120,7 +120,7 @@ CREATE INDEX IF NOT EXISTS idx_resumes_visitor ON resumes (visitor_id, created_a
 
 -- One stored assessment per résumé and job, so reopening a job shows the score it
 -- already got instead of paying for it again. "Check again" overwrites it. Removing
--- a resume in the app marks it inactive; a physical database deletion cascades here.
+-- a resume deletes its row, and that deletion cascades here.
 CREATE TABLE IF NOT EXISTS resume_matches (
   resume_id  TEXT NOT NULL REFERENCES resumes (id) ON DELETE CASCADE,
   job_id     TEXT NOT NULL,
@@ -238,9 +238,9 @@ CREATE TABLE IF NOT EXISTS match_feedback (
 );
 CREATE INDEX IF NOT EXISTS idx_match_feedback_ts ON match_feedback (created_at);
 
--- Deleting a résumé keeps the row: it is marked inactive and its label prefixed
--- "delete_", and every read in match-store.cjs skips it. Its scores and reviews stay
--- with it instead of being cascaded away. 0/1 like jobs.active.
+-- Deleting a résumé used to keep the row, marked inactive (label prefixed "delete_").
+-- It now deletes the row, its scores and its reviews (issue #111); these columns stay
+-- for rows not yet erased by the purge-removed-resumes release action. 0/1 like jobs.active.
 ALTER TABLE resumes ADD COLUMN IF NOT EXISTS active SMALLINT NOT NULL DEFAULT 1;
 ALTER TABLE resumes ADD COLUMN IF NOT EXISTS deleted_at BIGINT;
 

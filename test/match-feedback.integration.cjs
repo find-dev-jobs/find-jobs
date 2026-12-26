@@ -169,21 +169,32 @@ async function main() {
       const textOnly = JSON.parse((await invoke('/api/resumes', 'POST', { label: 'Text only', text })).body).resume;
       assert.equal(textOnly.hasFile, false);
       assert.equal((await invoke(`/api/resumes/${textOnly.id}`, 'DELETE')).statusCode, 200, 'a resume without a file deletes cleanly');
-      // Deleting marks the file for erasure.
+      // Deleting deletes the original file straight away.
       assert.equal((await invoke(`/api/resumes/${uploaded.id}`, 'DELETE')).statusCode, 200);
-      assert.equal(fs.existsSync(path.join(fileDir, 'deleted', stored.file_key)), true, 'a deleted resume\'s file is set aside for erasure');
-      // Deleting a resume is a soft delete: gone from the account, kept in the table.
+      assert.equal(fs.existsSync(path.join(fileDir, stored.file_key)), false, 'a deleted resume\'s file is gone');
+      assert.equal(fs.existsSync(path.join(fileDir, 'deleted', stored.file_key)), false, 'and not merely set aside');
+      // Deleting a resume deletes it: the row, its scores and its reviews (issue #111).
+      assert.equal((await pool.query('SELECT count(*)::int AS n FROM resume_matches WHERE resume_id = $1', [resume])).rows[0].n, 1, 'it has a score before deleting');
+      assert.equal((await pool.query('SELECT count(*)::int AS n FROM resume_match_feedback WHERE resume_id = $1', [resume])).rows[0].n, 2, 'and reviews');
       assert.equal((await invoke(`/api/resumes/${resume}`, 'DELETE', undefined, 'fj_session=other-feedback-test-session-token')).statusCode, 404, 'another account cannot delete it');
+      assert.equal((await pool.query('SELECT count(*)::int AS n FROM resumes WHERE id = $1', [resume])).rows[0].n, 1, 'a refused delete leaves it in place');
       assert.equal((await invoke(`/api/resumes/${resume}`, 'DELETE')).statusCode, 200);
       assert.deepEqual(JSON.parse((await invoke('/api/resumes')).body).resumes, [], 'a deleted resume leaves the list');
-      const [row] = (await pool.query('SELECT active, label, deleted_at FROM resumes WHERE id = $1', [resume])).rows;
-      assert.equal(row.active, 0); assert.equal(row.label, 'delete_Test resume'); assert.ok(Number(row.deleted_at) > 0);
-      assert.equal((await pool.query('SELECT count(*)::int AS n FROM resume_matches WHERE resume_id = $1', [resume])).rows[0].n, 1, 'its scores are kept');
-      assert.equal((await pool.query('SELECT count(*)::int AS n FROM resume_match_feedback WHERE resume_id = $1', [resume])).rows[0].n, 2, 'its reviews are kept');
-      assert.equal(await store.getMatch('owner', resume, 'fixture_job'), null, 'its scores are not served');
+      assert.equal((await pool.query('SELECT count(*)::int AS n FROM resumes WHERE id = $1', [resume])).rows[0].n, 0, 'its row is deleted');
+      assert.equal((await pool.query('SELECT count(*)::int AS n FROM resume_matches WHERE resume_id = $1', [resume])).rows[0].n, 0, 'its scores are deleted');
+      assert.equal((await pool.query('SELECT count(*)::int AS n FROM resume_match_feedback WHERE resume_id = $1', [resume])).rows[0].n, 0, 'its reviews are deleted');
       await assert.rejects(store.body('owner', resume), /could not be found/, 'it cannot be analyzed again');
-      assert.equal((await invoke(`/api/resumes/${resume}`, 'DELETE')).statusCode, 404, 'deleting twice does not prefix twice');
-      assert.equal((await pool.query('SELECT label FROM resumes WHERE id = $1', [resume])).rows[0].label, 'delete_Test resume');
+      assert.equal((await invoke(`/api/resumes/${resume}`, 'DELETE')).statusCode, 404, 'deleting twice finds nothing');
+      // Rows hidden by the old soft delete are erased by the purge release action, files too.
+      const old = JSON.parse((await invoke('/api/resumes', 'POST', { label: 'Old removal', text, file: pdf.toString('base64') })).body).resume;
+      const [oldRow] = (await pool.query("UPDATE resumes SET active = 0, label = 'delete_' || label, deleted_at = 1 WHERE id = $1 RETURNING file_key", [old.id])).rows;
+      assert.equal(fs.existsSync(path.join(fileDir, oldRow.file_key)), true, 'the old removal still has its file');
+      await assert.rejects(lambda.releaseAction({ releaseAction: 'purge-removed-resumes', requestContext: {} }, context), /internal invocation/, 'the purge cannot be called over HTTP');
+      const purged = await lambda.releaseAction({ releaseAction: 'purge-removed-resumes' }, context);
+      assert.deepEqual(purged, { ok: true, purged: { resumes: 1, files: 1, filesDeleted: 1 } });
+      assert.equal((await pool.query('SELECT count(*)::int AS n FROM resumes WHERE active = 0')).rows[0].n, 0, 'no hidden resumes remain');
+      assert.equal(fs.existsSync(path.join(fileDir, oldRow.file_key)), false, 'its file is deleted');
+      assert.deepEqual((await lambda.releaseAction({ releaseAction: 'purge-removed-resumes' }, context)).purged, { resumes: 0, files: 0, filesDeleted: 0 }, 'running it again finds nothing');
       await assert.rejects(lambda.releaseAction({ releaseAction: 'migrate', requestContext: {} }, context), /internal invocation/);
       const logout = await invoke('/api/auth/logout', 'POST', {});
       assert.equal(logout.statusCode, 200); assert.ok(logout.cookies[0].includes('HttpOnly; SameSite=Lax; Max-Age=0; Secure'));

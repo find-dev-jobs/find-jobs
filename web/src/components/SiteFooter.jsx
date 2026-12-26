@@ -24,8 +24,8 @@ export function PrivacyNote({ className }) {
       Browsing preferences are saved in this browser. Optional Google sign-in saves your
       account, resumes, saved jobs, and analysis results on our server. Resume analysis
       sends extracted resume text and the job description to TypeSafe AI. Removing a resume
-      hides it from your account, but its stored text and match results stay on our server;
-      clearing browser data does not delete server records either. <a className="font-medium text-foreground underline underline-offset-4" href="about.html">More about your data</a>.
+      deletes it, with its file and match results, from our server; clearing browser data
+      does not delete server records. <a className="font-medium text-foreground underline underline-offset-4" href="about.html">More about your data</a>.
     </p>
   );
 }

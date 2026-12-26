@@ -69,6 +69,11 @@ async function releaseAction(event, context) {
     await api.migrate(fs.readFileSync(path.join(__dirname, '..', 'schema.sql'), 'utf8'));
     return { ok: true, migrated: true };
   }
+  // One-off: erase resumes left hidden by the old soft delete, with their scores,
+  // reviews and files (issue #111). Safe to run again: it finds nothing the second time.
+  if (event.releaseAction === 'purge-removed-resumes') {
+    return { ok: true, purged: await api.purgeRemovedResumes() };
+  }
   if (event.releaseAction === 'smoke') {
     await api.migrate('SELECT 1');
     const google = await fetch('https://www.googleapis.com/oauth2/v3/certs', { signal: AbortSignal.timeout(10000) });

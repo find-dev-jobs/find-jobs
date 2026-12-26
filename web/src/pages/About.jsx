@@ -111,9 +111,9 @@ export default function About() {
               Uploaded resumes are read in your browser, and their extracted text is stored on
               our server. When you request an analysis, that text and the job description are
               sent to TypeSafe AI. We store the result and any analysis feedback you submit.
-              Removing a resume hides it from your account and stops it being used for analysis,
-              but its stored text, match results, and per-analysis reviews are kept on our server.
-              Clearing browser data removes local preferences, but does not delete server records.
+              Removing a resume deletes it from our server: its text, its original file, its
+              match results, and your reviews of them. Clearing browser data removes local
+              preferences, but does not delete server records.
               General feedback and daily-limit feedback are stored separately.
             </p>
             <p>
