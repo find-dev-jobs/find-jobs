@@ -29,6 +29,25 @@ function createAccountApi({ getDescription, env = process.env }) {
   const fileStore = () => (files === null ? (files = createFileStore(env) || false) : files) || null;
   const httpError = (status, message) => Object.assign(new Error(message), { status });
 
+  // Delete a resume's original file now. If that fails, tag it so the bucket's lifecycle
+  // rule erases it within 30 days; if even that fails, log it, since the file would then
+  // be kept indefinitely. Neither failure undoes the delete the person asked for.
+  async function eraseFile(files, key) {
+    try { await files.remove(key); return true; } catch (err) {
+      console.error(`Could not delete ${key}: ${err.message}`);
+      await files.markDeleted(key).catch((e) => console.error(`Could not mark ${key} deleted either: ${e.message}`));
+      return false;
+    }
+  }
+
+  // Release action: erase resumes hidden by the old soft delete, and their files.
+  async function purgeRemovedResumes() {
+    const { resumes, fileKeys } = await matchStore().purgeRemoved();
+    let filesDeleted = 0;
+    if (fileStore()) for (const key of fileKeys) if (await eraseFile(fileStore(), key)) filesDeleted++;
+    return { resumes, files: fileKeys.length, filesDeleted };
+  }
+
   function readBody(req, limit = MAX_BODY) {
     return new Promise((resolve, reject) => {
       if (!/^application\/json\b/i.test(req.headers["content-type"] || "")) {
@@ -296,12 +315,10 @@ function createAccountApi({ getDescription, env = process.env }) {
         throw err;
       }
     }
-    // The row stays (soft delete); its file is tagged so the bucket erases it in 30 days.
-    // A failed tag does not undo the delete the person asked for, but it is logged,
-    // since that file would then be kept indefinitely.
+    // Deleting a resume deletes it: the row, its scores and reviews (cascade), and its file.
     if (route.startsWith("/api/resumes/") && m === "DELETE") {
       const key = await matchStore().remove(account.id, decodeURIComponent(route.slice("/api/resumes/".length)));
-      if (key && fileStore()) await fileStore().markDeleted(key).catch((err) => console.error(`Could not mark ${key} deleted: ${err.message}`));
+      if (key && fileStore()) await eraseFile(fileStore(), key);
       return [200, { ok: true }];
     }
     if (route === "/api/match" && m === "GET") {
@@ -317,6 +334,6 @@ function createAccountApi({ getDescription, env = process.env }) {
     throw httpError(404, "Not found.");
   }
 
-  return { handle: handleAccountApi, migrate: (sql) => db().query(sql), close: () => pool?.end() };
+  return { handle: handleAccountApi, migrate: (sql) => db().query(sql), purgeRemovedResumes, close: () => pool?.end() };
 }
 module.exports = { createAccountApi };
