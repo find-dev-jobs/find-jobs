@@ -99,6 +99,8 @@ async function checkCompanySummary(browser, base, viewport) {
   const header = page.getByRole('button', {name:'Fleetworks 2 roles', exact:true});
   const card = header.locator('..');
   const summary = card.locator('.cg-summary');
+  // On desktop the first company opens by itself; wait for that before closing it.
+  if (viewport.width >= 1000) await page.locator('.cgroup.is-open').waitFor();
   if (await header.getAttribute('aria-expanded') === 'true') await header.click();
   await page.evaluate(() => document.fonts.ready);
   await page.evaluate(() => window.scrollTo(0, 0));
