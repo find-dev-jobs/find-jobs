@@ -1,7 +1,7 @@
 {
   "name": "find-jobs-api",
   "version": "1.0.0",
-  "description": "Click collector for jobs.ypatodkar.com — the Cloudflare Worker, on Lambda",
+  "description": "Click collector for find-dev-jobs.org — the Cloudflare Worker, on Lambda",
   "type": "module",
   "main": "index.mjs",
   "private": true,

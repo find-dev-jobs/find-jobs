@@ -9,12 +9,28 @@ import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
 import { fileURLToPath } from "node:url";
+import { readFileSync } from "node:fs";
 
 const repoRoot = fileURLToPath(new URL("..", import.meta.url));
 const page = (name) => fileURLToPath(new URL(name, import.meta.url));
 
+// src/moved-in.js, inline and first in every page's <head>: it has to run before the
+// theme and country scripts and the app read browser storage.
+const movedIn = {
+  name: "moved-in",
+  transformIndexHtml: {
+    order: "pre",
+    handler(html) {
+      // Its comments stay in the source; every page would download them otherwise.
+      const script = readFileSync(fileURLToPath(new URL("src/moved-in.js", import.meta.url)), "utf8")
+        .split("\n").filter((line) => !/^\s*\/\//.test(line)).join("\n");
+      return html.replace(/<head>/, () => `<head>\n  <script>\n${script}</script>`);
+    },
+  },
+};
+
 export default defineConfig({
-  plugins: [react(), tailwindcss()],
+  plugins: [movedIn, react(), tailwindcss()],
   // "@/…" is src/, as shadcn's components import it (components.json, jsconfig.json).
   resolve: { alias: { "@": fileURLToPath(new URL("./src", import.meta.url)) } },
   // Relative: Pages and S3 serve the site from the root, but nothing here assumes it.

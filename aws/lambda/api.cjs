@@ -13,7 +13,7 @@ async function getDescription(jobId) {
   const shard = shardOf(jobId), now = Date.now();
   let entry = shards.get(shard);
   if (!entry || entry.until < now) {
-    const origin = process.env.SITE_ORIGIN || 'https://jobs.ypatodkar.com';
+    const origin = process.env.SITE_ORIGIN || 'https://find-dev-jobs.org';
     const response = await fetch(`${origin}/api/desc/${shard}.json`, { signal: AbortSignal.timeout(10000) });
     if (!response.ok) throw Object.assign(new Error('The job description could not be loaded. Please try again shortly.'), { status: 503 });
     entry = { until: now + 120000, data: await response.json() };

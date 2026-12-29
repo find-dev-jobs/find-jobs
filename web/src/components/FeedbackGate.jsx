@@ -16,6 +16,7 @@ import { toast } from "sonner";
 import { ENDPOINT } from "@/lib/api.js";
 import { useSeen } from "@/lib/seen.js";
 import { visitorId, visitorName } from "@/lib/visitor.js";
+import { useMoved, welcomeShowing } from "@/lib/moved.js";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import {
@@ -73,7 +74,9 @@ export default function FeedbackGate() {
   const [failed, setFailed] = useState(false);
   const box = useRef(null);
 
-  const open = state === "idle" && opened > USES;
+  // Not over the one-time welcome after the move to find-dev-jobs.org (WelcomeBack).
+  const welcoming = welcomeShowing(useMoved());
+  const open = state === "idle" && opened > USES && !welcoming;
   useEffect(() => { if (open) box.current?.focus(); }, [open]);
 
   const submit = async (e) => {
