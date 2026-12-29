@@ -13,7 +13,8 @@
 (function (root, factory) {
   const api = factory();
   if (typeof module === "object" && module.exports) module.exports = api;
-  else root.JobDescription = api;
+  // The page reads the global, and bundlers may define `module` in the browser too.
+  if (typeof module !== "object" || typeof window !== "undefined") root.JobDescription = api;
 })(typeof self !== "undefined" ? self : this, function () {
   "use strict";
 
