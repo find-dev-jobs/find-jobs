@@ -25,7 +25,7 @@ import { withSource } from "../lib/outbound.js";
 
 // The code is public; this is the one place the site names where. If the repository
 // moves (to an organization, say), change it here; GitHub redirects the old URL meanwhile.
-export const REPO_URL = "https://github.com/ypatodkar/find-jobs";
+export const REPO_URL = "https://github.com/find-dev-jobs/find-jobs";
 
 /**
  * Star on GitHub: a control with words, because the ask is the point and an icon alone
