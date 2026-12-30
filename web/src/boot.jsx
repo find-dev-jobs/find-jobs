@@ -5,6 +5,7 @@ import { createRoot } from "react-dom/client";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { Toaster } from "@/components/ui/sonner";
 import FeedbackGate from "@/components/FeedbackGate.jsx";
+import WelcomeBack from "@/components/WelcomeBack.jsx";
 import "./styles/app.css";
 
 export function mount(Page) {
@@ -14,6 +15,7 @@ export function mount(Page) {
         <Page />
         <Toaster position="bottom-center" />
         <FeedbackGate />
+        <WelcomeBack />
       </TooltipProvider>
     </StrictMode>,
   );

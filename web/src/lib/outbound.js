@@ -7,7 +7,7 @@
 // byte for byte: re-serialising it through URLSearchParams would re-encode parameters
 // some boards sign or read literally. A utm_source already there (the scraped VC
 // board's) is replaced, since the visitor is now coming from here.
-const SOURCE = "jobs.ypatodkar.com";
+const SOURCE = "find-dev-jobs.org";
 
 export function withSource(url) {
   if (typeof url !== "string" || !/^https?:\/\/[^/?#]/i.test(url)) return url;

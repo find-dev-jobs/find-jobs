@@ -1,6 +1,6 @@
 # Find Jobs
 
-Engineering roles at venture-backed companies, in one list: jobs.ypatodkar.com.
+Engineering roles at venture-backed companies, in one list: find-dev-jobs.org.
 
 It tracks US venture firms and accelerators and keeps a permanent company registry. Portfolio
 boards discover companies weekly; saved company boards (Ashby, Greenhouse, Lever)
@@ -88,8 +88,11 @@ node scraper/scrape.js                               # -> data/
 node scripts/build.js                                # pages + data -> dist/
 ```
 
-and publishes `dist/` to Cloudflare Pages (which jobs.ypatodkar.com points at) and to
-S3 behind CloudFront (a copy, ready for a DNS move).
+and publishes `dist/` to Cloudflare Pages (which find-dev-jobs.org points at) and to
+S3 behind CloudFront (a copy, ready for a DNS move). The site's old address,
+jobs.ypatodkar.com, still points at the same Pages project; `deploy/pages-worker.mjs`
+redirects it, the `pages.dev` address and www to find-dev-jobs.org, carrying a returning
+visitor's saved jobs, filters and history with them.
 
 `scripts/build.js` writes the data the dev server answers dynamically as real files at
 the same paths, so the pages work the same in both places:
@@ -236,7 +239,7 @@ node -e 'const r=require("/tmp/find-jobs-migration.json"); if(!r.ok) process.exi
 The Lambda's handler is `aws/lambda/index.handler`. It needs a 90-second timeout,
 outbound HTTPS (Google, TypeSafe, the site's description files) over IPv6 from its
 VPC, and these settings: the Google web client ID, the TypeSafe key, the Postgres
-credentials, `PGSSL=on`, `SITE_ORIGIN=https://jobs.ypatodkar.com` and `RESUME_BUCKET`.
+credentials, `PGSSL=on`, `SITE_ORIGIN=https://find-dev-jobs.org` and `RESUME_BUCKET`.
 The resume bucket is created once with `scripts/setup-resume-bucket.sh`. Release the
 API before a site change that needs a new route.
 

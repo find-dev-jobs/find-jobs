@@ -21,7 +21,7 @@ const { spawnSync } = require("child_process");
 
 const WORKFLOW = "deploy.yml";
 const BRANCH = "main";
-const SITE = "https://jobs.ypatodkar.com";
+const SITE = "https://find-dev-jobs.org";
 
 // How long to wait for GitHub to materialise a run after accepting the dispatch.
 // It is usually 2-3 seconds; 60 is slack for a bad API day, not an expectation.

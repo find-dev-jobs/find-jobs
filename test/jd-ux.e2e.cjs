@@ -524,8 +524,8 @@ async function main(){
     // The header and the slim scroll bar both carry Save and Apply; use the header's.
     await page.locator('#detail-top .detail-save').click();assert.equal(await page.locator('#detail-top .detail-save').getAttribute('aria-pressed'),'true');
     assert.equal(await page.locator('#detail-bar .detail-save').getAttribute('aria-pressed'),'true','both Save buttons stay in step');
-    assert.equal(await page.locator('#detail-top .detail-apply').getAttribute('href'),'https://example.com/job?utm_source=jobs.ypatodkar.com','Apply says it came from this site');
-    const companySite = 'https://telescope.example/?utm_source=jobs.ypatodkar.com';
+    assert.equal(await page.locator('#detail-top .detail-apply').getAttribute('href'),'https://example.com/job?utm_source=find-dev-jobs.org','Apply says it came from this site');
+    const companySite = 'https://telescope.example/?utm_source=find-dev-jobs.org';
     const companyLink = page.locator('.detail-company').getByRole('link', {name:'Telescope', exact:true});
     assert.equal(await companyLink.getAttribute('href'), companySite);
     assert.equal(await companyLink.getAttribute('target'), '_blank');

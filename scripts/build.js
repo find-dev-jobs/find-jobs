@@ -29,6 +29,13 @@ const DESCRIPTIONS_FILE = path.join(ROOT, "data", "descriptions.json");
 const PAGES_DIR = path.join(ROOT, "web", "dist");
 const PAGES = ["index.html", "in.html", "firm.html", "firms.html", "about.html", "404.html"];
 
+// Which paths Cloudflare Pages sends through dist/_worker.js. Exclusions win over "/*".
+const ROUTES = {
+  version: 1,
+  include: ["/*"],
+  exclude: ["/assets/*", "/api/desc/*", "/api/firm/*", "/api/in/*", "/api/all-jobs.json", "/api/results.json"],
+};
+
 // Content-hashed by Vite, so a file under assets/ never changes under the same URL.
 const HEADERS = "/assets/*\n  Cache-Control: public, max-age=31536000, immutable\n";
 
@@ -64,9 +71,14 @@ async function main() {
   // Cloudflare Pages' cache rules; S3 gets the same from the deploy workflow.
   await fsp.writeFile(path.join(DIST, "_headers"), HEADERS);
 
-  // Same-origin dynamic account routes on the production Cloudflare Pages host.
+  // The production Cloudflare Pages host's worker: same-origin account routes, and the
+  // redirect from the old hosts to find-dev-jobs.org (deploy/pages-worker.mjs). Every
+  // path reaches it, so an old host redirects its pages, robots.txt and sitemap too,
+  // except the scripts and the job data, which are only ever fetched by a page
+  // already open. Those are served straight from the assets: they make up nearly all
+  // requests, and each one through the worker counts against its free daily quota.
   await fsp.copyFile(path.join(ROOT, 'deploy/pages-worker.mjs'), path.join(DIST, '_worker.js'));
-  await writeJson('_routes.json', { version: 1, include: ['/api/company-suggestions', '/api/auth/*', '/api/sync', '/api/sync/*', '/api/resumes', '/api/resumes/*', '/api/match', '/api/match/*'], exclude: [] });
+  await writeJson('_routes.json', ROUTES);
 
   // --- data ---
   // Which jobs have a description, so the job lists can mark them (see pipeline.js).
