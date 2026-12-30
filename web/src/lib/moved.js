@@ -36,21 +36,22 @@ export function dismissWelcome() {
 }
 
 // What came across that's worth naming: of the keys moved-in.js took in, the ones that
-// hold something (an empty saved list is not worth a mention).
+// hold something, with how many (an empty saved list is not worth a mention).
 const NAMED = [
-  ["find-jobs-saved", "your saved jobs"],
-  ["vc-directory-filters", "your saved filters"],
-  ["vc-directory-seen", "the roles you've opened"],
+  ["find-jobs-saved", "saved"],
+  ["vc-directory-filters", "filters"],
+  ["vc-directory-seen", "opened"],
 ];
 
-export function carriedThings(keys = []) {
-  return NAMED.filter(([k]) => {
-    if (!keys.includes(k)) return false;
+export function carriedCounts(keys = []) {
+  return NAMED.flatMap(([k, kind]) => {
+    if (!keys.includes(k)) return [];
     try {
       const v = JSON.parse(localStorage.getItem(k));
-      return Array.isArray(v) ? v.length > 0 : v && typeof v === "object" && Object.keys(v).length > 0;
+      const count = Array.isArray(v) ? v.length : v && typeof v === "object" ? Object.keys(v).length : 0;
+      return count > 0 ? [{ kind, count }] : [];
     } catch {
-      return false;
+      return [];
     }
-  }).map(([, label]) => label);
+  });
 }
