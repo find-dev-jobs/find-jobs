@@ -1,4 +1,4 @@
-// A one-time feedback request for people who use Find Jobs a lot.
+// A one-time feedback request for people who use Find Dev Jobs a lot.
 //
 // Once this browser has opened more than USES roles (lib/seen.js, which sign-in also
 // fills with the account's history), the site asks for a short note before it can be
@@ -115,7 +115,7 @@ export default function FeedbackGate() {
       >
         <form onSubmit={submit} className="grid gap-5">
           <DialogHeader className="gap-2">
-            <DialogTitle className="text-lg font-semibold">Help make Find Jobs better</DialogTitle>
+            <DialogTitle className="text-lg font-semibold">Help make Find Dev Jobs better</DialogTitle>
             <DialogDescription>
               You've opened {opened} roles here, so you know the site better than most.
               What's missing, what gets in your way, what would you add? One short note

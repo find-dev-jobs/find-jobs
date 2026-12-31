@@ -71,7 +71,7 @@ export default function WelcomeBack() {
           <div className="grid gap-1.5">
             <DialogTitle className="text-xl font-semibold tracking-tight">Welcome back</DialogTitle>
             <DialogDescription className="text-balance">
-              Find Jobs has a new home. Same roles, still updated twice a day.
+              Find Jobs is now Find Dev Jobs, at a new address. Same roles, still updated twice a day.
             </DialogDescription>
           </div>
         </DialogHeader>

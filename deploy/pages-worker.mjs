@@ -104,7 +104,7 @@ function carryPage(target) {
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
-<title>Find Jobs has moved to find-dev-jobs.org</title>
+<title>Find Jobs is now Find Dev Jobs, at find-dev-jobs.org</title>
 <link rel="canonical" href="${href}">
 <noscript><meta http-equiv="refresh" content="0; url=${href}"></noscript>
 <script>
@@ -117,7 +117,7 @@ carry(${JSON.stringify(target).replace(/</g, '\\u003c')}, location, store, encod
 <style>body{font:15px/1.5 system-ui,sans-serif;margin:3rem auto;max-width:32rem;padding:0 1rem}</style>
 </head>
 <body>
-<p>Find Jobs has moved to <a href="${href}">find-dev-jobs.org</a>.</p>
+<p>Find Jobs is now Find Dev Jobs, at <a href="${href}">find-dev-jobs.org</a>.</p>
 </body>
 </html>`;
 }

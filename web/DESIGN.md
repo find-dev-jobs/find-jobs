@@ -1,4 +1,4 @@
-# Find Jobs: design system
+# Find Dev Jobs: design system
 
 The pages are built from shadcn/ui components (Radix primitives, style `radix-vega`,
 neutral palette) and Tailwind CSS v4. This file is the contract for anyone changing the
