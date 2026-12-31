@@ -27,6 +27,9 @@ import { withSource } from "../lib/outbound.js";
 // moves (to an organization, say), change it here; GitHub redirects the old URL meanwhile.
 export const REPO_URL = "https://github.com/find-dev-jobs/find-jobs";
 
+// Where to write to the person who runs the site: the About page and every footer.
+export const CONTACT_EMAIL = "yash@find-dev-jobs.org";
+
 /**
  * Star on GitHub: a control with words, because the ask is the point and an icon alone
  * would not make it. Quiet (ghost, muted) so it never competes with the content.
