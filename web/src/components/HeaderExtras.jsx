@@ -27,6 +27,9 @@ import { withSource } from "../lib/outbound.js";
 // moves (to an organization, say), change it here; GitHub redirects the old URL meanwhile.
 export const REPO_URL = "https://github.com/find-dev-jobs/find-jobs";
 
+// The company page on LinkedIn: every footer links to it.
+export const LINKEDIN_URL = "https://www.linkedin.com/company/find-dev-jobs/";
+
 // Where to write to the person who runs the site: the About page and every footer.
 export const CONTACT_EMAIL = "yash@find-dev-jobs.org";
 
