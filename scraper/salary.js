@@ -4,7 +4,7 @@ const annual = (period) => /^(?:(?:1 |per[- ])?years?|yearly|annual(?:ly)?|per a
 function salaryRange(min, max, currency, period) {
   const yearly = annual(period);
   const comparable = /^(USD|INR)$/i.test(currency || "") && yearly;
-  const format = (value) => Math.round(value).toLocaleString();
+  const format = (value) => Math.round(value).toLocaleString("en-US");
   let amount;
   if (min && max && max !== min) amount = `${format(min)}–${format(max)}`;
   else if (min) amount = format(min);
