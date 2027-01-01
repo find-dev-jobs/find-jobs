@@ -4,7 +4,8 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { Toaster } from "@/components/ui/sonner";
-import PayIntent from "@/components/PayIntent.jsx";
+import FeedbackGate from "@/components/FeedbackGate.jsx";
+import WelcomeBack from "@/components/WelcomeBack.jsx";
 import "./styles/app.css";
 
 export function mount(Page) {
@@ -13,7 +14,8 @@ export function mount(Page) {
       <TooltipProvider delayDuration={300}>
         <Page />
         <Toaster position="bottom-center" />
-        <PayIntent />
+        <FeedbackGate />
+        <WelcomeBack />
       </TooltipProvider>
     </StrictMode>,
   );

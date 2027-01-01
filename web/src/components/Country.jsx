@@ -76,7 +76,9 @@ export function CountrySwitcher({ country = null, className }) {
         <Button variant="ghost" size="sm" className={cn("gap-2 px-2 font-medium", className)} data-country={here.code}>
           <Flag code={here.code} />
           <span className="hidden md:inline">{here.name}</span>
-          <span className="md:hidden">{here.short}</span>
+          {/* Below 410 px the flag stands alone, so the header row keeps the wordmark
+              (see SiteHeader); the short name stays for screen readers. */}
+          <span className="md:hidden max-[409px]:sr-only">{here.short}</span>
           <span className="sr-only">, change country</span>
           <ChevronsUpDownIcon className="size-3.5 text-muted-foreground" aria-hidden="true" />
         </Button>
@@ -155,7 +157,7 @@ export function CountryNote({ page }) {
         </>
       ) : (
         <>
-          <AlertTitle>Find Jobs now lists engineering roles in India too.</AlertTitle>
+          <AlertTitle>Find Dev Jobs now lists engineering roles in India too.</AlertTitle>
           <AlertDescription>
             <a className={link} href="in.html" onClick={() => chooseCountry("IN")}>See jobs in India →</a>
           </AlertDescription>

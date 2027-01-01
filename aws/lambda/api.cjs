@@ -13,7 +13,7 @@ async function getDescription(jobId) {
   const shard = shardOf(jobId), now = Date.now();
   let entry = shards.get(shard);
   if (!entry || entry.until < now) {
-    const origin = process.env.SITE_ORIGIN || 'https://jobs.ypatodkar.com';
+    const origin = process.env.SITE_ORIGIN || 'https://find-dev-jobs.org';
     const response = await fetch(`${origin}/api/desc/${shard}.json`, { signal: AbortSignal.timeout(10000) });
     if (!response.ok) throw Object.assign(new Error('The job description could not be loaded. Please try again shortly.'), { status: 503 });
     entry = { until: now + 120000, data: await response.json() };
@@ -68,6 +68,11 @@ async function releaseAction(event, context) {
   if (event.releaseAction === 'migrate') {
     await api.migrate(fs.readFileSync(path.join(__dirname, '..', 'schema.sql'), 'utf8'));
     return { ok: true, migrated: true };
+  }
+  // One-off: erase resumes left hidden by the old soft delete, with their scores,
+  // reviews and files (issue #111). Safe to run again: it finds nothing the second time.
+  if (event.releaseAction === 'purge-removed-resumes') {
+    return { ok: true, purged: await api.purgeRemovedResumes() };
   }
   if (event.releaseAction === 'smoke') {
     await api.migrate('SELECT 1');

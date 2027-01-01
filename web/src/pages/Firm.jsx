@@ -30,7 +30,7 @@ export default function Firm() {
 
   useEffect(() => {
     if (!firm) return;
-    document.title = firm.name + " jobs — Find Jobs";
+    document.title = firm.name + " jobs — Find Dev Jobs";
     loadFirm(firmId).then(setData, () => setData({ failed: true }));
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -54,7 +54,7 @@ export default function Firm() {
     };
   } else if (data && data.status === "unsupported") {
     stats = ["Board unavailable for automatic checks"];
-    note = "This investor does not expose a portfolio board that Find Jobs can check automatically.";
+    note = "This investor does not expose a portfolio board that Find Dev Jobs can check automatically.";
     message = {
       icon: <Ban />,
       title: "This firm's portfolio board can't be checked automatically.",
@@ -102,7 +102,7 @@ export default function Firm() {
               <li className="min-w-0 truncate text-foreground" aria-current="page">{firm ? firm.name : "Firm not found"}</li>
             </ol>
           </nav>
-          <p className="mt-5 text-xs font-medium tracking-wide text-muted-foreground uppercase" id="firm-tier">{firm ? meta.label : "Find Jobs"}</p>
+          <p className="mt-5 text-xs font-medium tracking-wide text-muted-foreground uppercase" id="firm-tier">{firm ? meta.label : "Find Dev Jobs"}</p>
           <h1 className="mt-1 text-2xl font-semibold tracking-tight outline-none" id="firm-name" tabIndex={-1}>{firm ? firm.name : "Firm not found"}</h1>
           <p className="mt-1.5 max-w-3xl text-muted-foreground" id="firm-focus">{firm ? firm.focus : "No investor matches that link. Browse the investor directory to choose one."}</p>
           {/* Each count carries a "·" in the gap to its left; the one that starts a line
@@ -142,7 +142,7 @@ export default function Firm() {
         </section>
         <section>
           <h3 className={FOOT_H}>Kept current for you</h3>
-          <p className="leading-6">Portfolio and company job boards are checked automatically twice daily. Browse <a className={LINK} href="firms.html">all tracked investors</a> or return to <a className={LINK} href="index.html">Find Jobs</a>.</p>
+          <p className="leading-6">Portfolio and company job boards are checked automatically twice daily. Browse <a className={LINK} href="firms.html">all tracked investors</a> or return to <a className={LINK} href="index.html">Find Dev Jobs</a>.</p>
         </section>
       </SiteFooter>
     </>

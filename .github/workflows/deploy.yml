@@ -32,6 +32,7 @@ concurrency:
 
 jobs:
   build-and-deploy:
+    if: github.repository == 'find-dev-jobs/find-jobs' || vars.DEPLOY_ENABLED == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
@@ -161,8 +162,8 @@ jobs:
             --exclude "*" --include "*.woff2" --include "assets/*" \
             --cache-control "public, max-age=31536000, immutable" --only-show-errors
 
-      # Both hosts, deliberately, until DNS moves. jobs.ypatodkar.com still resolves to
-      # Cloudflare Pages, so dropping this step would freeze what visitors actually see
+      # Both hosts, deliberately, until DNS moves. find-dev-jobs.org (and the old
+      # jobs.ypatodkar.com, which redirects to it) resolve to Cloudflare Pages, so dropping this step would freeze what visitors actually see
       # while the scraper kept running — a stale job list with no outward sign anything
       # was wrong. S3 above keeps the AWS copy current so the cutover stays a DNS change
       # and nothing else. Delete this step once DNS points at CloudFront.

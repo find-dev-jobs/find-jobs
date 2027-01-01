@@ -236,7 +236,7 @@ export default function Firms() {
         </section>
         <section>
           <h3 className={FOOT_H}>Built for a focused search</h3>
-          <p className="leading-6">Find Jobs brings investor portfolios and company career boards into one searchable directory. Listings are updated automatically twice daily.</p>
+          <p className="leading-6">Find Dev Jobs brings investor portfolios and company career boards into one searchable directory. Listings are updated automatically twice daily.</p>
         </section>
       </SiteFooter>
     </>

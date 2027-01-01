@@ -1,4 +1,4 @@
-# How Find Jobs works
+# How Find Dev Jobs works
 
 The technical details behind the site: what each folder holds, the pages, how the
 scrape finds and refreshes roles, and accounts. For a short introduction, see the
@@ -9,7 +9,7 @@ scrape finds and refreshes roles, and accounts. For a short introduction, see th
 
 It tracks US venture firms and accelerators and keeps a permanent company registry. Portfolio
 boards discover companies weekly; saved company boards (Ashby, Greenhouse, Lever)
-refresh twice daily. Companies can also be added directly by URL. Roles are kept for 19 US metros plus remote, deduplicated, and classified so
+refresh twice daily. Companies can also be added directly by URL. Roles are kept for 22 US metros plus remote, deduplicated, and classified so
 that only computing roles stay.
 
 A second list, `in.html`, holds roles in India: the Indian openings of the same

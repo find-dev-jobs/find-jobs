@@ -2,7 +2,7 @@
 //
 // <SiteFooter>{page-specific blocks}</SiteFooter>
 //   Renders the page's own blocks (each a <section> with an <h3> and text), then what
-//   every page shares: the privacy note, the like heart and the LinkedIn link.
+//   every page shares: the privacy note, Star on GitHub, the like heart, email and LinkedIn.
 //
 // The blocks are styled from here (the h3s, paragraphs and links inside them), so a
 // page writes plain markup. The footer sits at the foot of the window on a short page:
@@ -12,7 +12,8 @@ import { cn } from "cn";
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { CONTAINER } from "@/lib/layout.js";
-import { Heart } from "./HeaderExtras.jsx";
+import { MailIcon } from "lucide-react";
+import { CONTACT_EMAIL, Heart, LINKEDIN_URL, StarOnGitHub } from "./HeaderExtras.jsx";
 
 /**
  * What is kept where: present and findable on every page, set smaller than anything
@@ -24,8 +25,8 @@ export function PrivacyNote({ className }) {
       Browsing preferences are saved in this browser. Optional Google sign-in saves your
       account, resumes, saved jobs, and analysis results on our server. Resume analysis
       sends extracted resume text and the job description to TypeSafe AI. Removing a resume
-      hides it from your account, but its stored text and match results stay on our server;
-      clearing browser data does not delete server records either. <a className="font-medium text-foreground underline underline-offset-4" href="about.html">More about your data</a>.
+      deletes it, with its file and match results, from our server; clearing browser data
+      does not delete server records. <a className="font-medium text-foreground underline underline-offset-4" href="about.html">More about your data</a>.
     </p>
   );
 }
@@ -37,7 +38,7 @@ function LinkedIn() {
     <Tooltip>
       <TooltipTrigger asChild>
         <Button asChild variant="ghost" size="icon-sm" className="text-muted-foreground">
-          <a href="https://lnkd.in/p/g2hge79J" target="_blank" rel="noopener noreferrer" aria-label="This project on LinkedIn">
+          <a href={LINKEDIN_URL} target="_blank" rel="noopener noreferrer" aria-label="Find Dev Jobs on LinkedIn">
             <svg viewBox="0 0 24 24" className="size-3.5" fill="currentColor" aria-hidden="true" focusable="false">
               <path d="M4.98 3.5C4.98 4.88 3.87 6 2.5 6S0 4.88 0 3.5 1.12 1 2.5 1s2.48 1.12 2.48 2.5zM.22 8.02h4.56V24H.22zM8.34 8.02h4.37v2.18h.06c.61-1.15 2.1-2.37 4.32-2.37 4.62 0 5.47 3.04 5.47 6.99V24h-4.56v-7.28c0-1.74-.03-3.98-2.42-3.98-2.42 0-2.79 1.89-2.79 3.85V24H8.34z" />
             </svg>
@@ -45,6 +46,23 @@ function LinkedIn() {
         </Button>
       </TooltipTrigger>
       <TooltipContent>LinkedIn</TooltipContent>
+    </Tooltip>
+  );
+}
+
+// A plain mailto link to the person who runs the site, so every page says how to
+// reach a human.
+function Email() {
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <Button asChild variant="ghost" size="icon-sm" className="text-muted-foreground">
+          <a href={"mailto:" + CONTACT_EMAIL} aria-label={"Email " + CONTACT_EMAIL} data-contact="footer">
+            <MailIcon className="size-3.5" aria-hidden="true" />
+          </a>
+        </Button>
+      </TooltipTrigger>
+      <TooltipContent>{CONTACT_EMAIL}</TooltipContent>
     </Tooltip>
   );
 }
@@ -58,13 +76,15 @@ const BLOCKS = cn(
   "[&_a]:font-medium [&_a]:text-foreground [&_a]:underline [&_a]:underline-offset-4",
 );
 
-/** What every footer ends with: the privacy note, then the like heart and LinkedIn. */
+/** What every footer ends with: the privacy note, then Star on GitHub, the like heart, email and LinkedIn. */
 export function FooterShared({ className }) {
   return (
     <div className={cn("flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between", className)}>
       <PrivacyNote />
       <div className="-my-1 -ml-2 flex shrink-0 items-center gap-1 sm:-mr-2 sm:ml-0">
+        <StarOnGitHub place="footer" />
         <Heart />
+        <Email />
         <LinkedIn />
       </div>
     </div>

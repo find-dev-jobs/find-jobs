@@ -12,8 +12,9 @@
 // Each row holds the extracted text (body, what matching reads) and, for uploads since
 // original files were kept, where that file is (file_key; see file-store.cjs).
 //
-// Deleting is a soft delete: the row stays, with active = 0 and its label prefixed
-// "delete_", and every read below asks for active = 1, so to the account it is gone.
+// Deleting removes the row, and with it (ON DELETE CASCADE) its scores and reviews.
+// Rows marked active = 0 are left from when deleting only hid a resume; reads still
+// skip them, and purgeRemoved() erases them.
 
 const crypto = require("crypto");
 const { Pool } = require("pg");
@@ -100,14 +101,26 @@ function createStore(pool) {
       return { id, label: name, fileName: fileName || null, hasFile: !!file, createdAt };
     },
 
-    /** Soft-delete; returns the original file's key, if it has one, so it can be marked. */
+    /**
+     * Delete a resume for good: its text, scores and reviews. Returns the original
+     * file's key, if it has one, so the caller can delete that too.
+     */
     async remove(accountId, id) {
       const { rows } = await q(
-        "UPDATE resumes SET active = 0, label = 'delete_' || label, deleted_at = $3 WHERE id = $1 AND account_id = $2 AND active = 1 RETURNING file_key",
-        [checkResumeId(id), checkAccount(accountId), Date.now()]
+        "DELETE FROM resumes WHERE id = $1 AND account_id = $2 AND active = 1 RETURNING file_key",
+        [checkResumeId(id), checkAccount(accountId)]
       );
       if (!rows.length) throw fail(404, "That resume could not be found.");
       return rows[0].file_key || null;
+    },
+
+    /**
+     * Erase every resume left hidden by the old soft delete (active = 0), with its
+     * scores and reviews. Returns how many, and the file keys still to delete.
+     */
+    async purgeRemoved() {
+      const { rows } = await q("DELETE FROM resumes WHERE active = 0 RETURNING file_key");
+      return { resumes: rows.length, fileKeys: rows.map((r) => r.file_key).filter(Boolean) };
     },
 
     async body(accountId, id) {

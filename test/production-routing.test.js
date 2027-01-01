@@ -11,9 +11,9 @@ test('production proxy keeps static description shards on Pages and forwards aut
     return new Response(JSON.stringify({ ok: true }), { headers: { 'set-cookie': 'fj_session=token; Secure; HttpOnly', 'cache-control': 'no-store' } });
   };
   try {
-    await worker.fetch(new Request('https://jobs.ypatodkar.com/api/desc/abc.json'), env);
+    await worker.fetch(new Request('https://find-dev-jobs.org/api/desc/abc.json'), env);
     assert.equal(assetPath, '/api/desc/abc.json'); assert.equal(forwarded, undefined);
-    const response = await worker.fetch(new Request('https://jobs.ypatodkar.com/api/sync/saved?test=1', {
+    const response = await worker.fetch(new Request('https://find-dev-jobs.org/api/sync/saved?test=1', {
       method: 'PUT', headers: { cookie: 'fj_session=token', 'content-type': 'application/json' }, body: '{"items":[]}',
     }), env);
     assert.ok(forwarded.url.endsWith('/api/sync/saved?test=1'));
@@ -22,7 +22,7 @@ test('production proxy keeps static description shards on Pages and forwards aut
     assert.equal(await new Response(forwarded.init.body).text(), '{"items":[]}');
     assert.ok(response.headers.get('set-cookie').includes('HttpOnly'));
     assert.equal(response.headers.get('cache-control'), 'no-store');
-    const suggestion = new Request('https://jobs.ypatodkar.com/api/company-suggestions', {
+    const suggestion = new Request('https://find-dev-jobs.org/api/company-suggestions', {
       method: 'POST', headers: { 'cloudfront-viewer-country': 'XX' }, body: '{}',
     });
     suggestion.cf = { country: 'IN' };
@@ -30,6 +30,6 @@ test('production proxy keeps static description shards on Pages and forwards aut
     assert.ok(forwarded.url.endsWith('/api/company-suggestions'));
     assert.equal(forwarded.init.headers.get('cloudfront-viewer-country'), 'IN');
     global.fetch = async () => { throw new Error('upstream unavailable'); };
-    assert.equal((await worker.fetch(new Request('https://jobs.ypatodkar.com/api/resumes'), env)).status, 503);
+    assert.equal((await worker.fetch(new Request('https://find-dev-jobs.org/api/resumes'), env)).status, 503);
   } finally { global.fetch = originalFetch; }
 });

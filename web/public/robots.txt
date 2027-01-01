@@ -1,4 +1,4 @@
 User-agent: *
 Allow: /
 
-Sitemap: https://jobs.ypatodkar.com/sitemap.xml
+Sitemap: https://find-dev-jobs.org/sitemap.xml
