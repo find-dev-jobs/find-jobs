@@ -8,7 +8,11 @@
   <link rel="icon" href="/favicon-32.png?v=2" sizes="32x32" type="image/png" />
   <link rel="apple-touch-icon" href="/apple-touch-icon.png?v=2" />
   <meta name="description" content="Open engineering roles across one investor's portfolio, pulled from each company's own job board and updated twice daily." />
-  <link rel="canonical" href="https://find-dev-jobs.org/firm.html" />
+  <link rel="canonical" href="https://find-dev-jobs.org/firm" />
+  <!-- Each investor has its own page for search engines, /<id>-portfolio-jobs, built from
+       this one by scripts/landing.js (which drops this tag); the worker sends
+       firm.html?id=… there. This bare page is only what's left. -->
+  <meta name="robots" content="noindex" />
 
   <!-- Link previews on LinkedIn, Slack, iMessage, X. Absolute URLs are required:
        relative ones are not resolved by any of the crawlers. -->
@@ -16,7 +20,7 @@
   <meta property="og:site_name" content="Find Dev Jobs" />
   <meta property="og:title" content="Investor roles — Find Dev Jobs" />
   <meta property="og:description" content="Open engineering roles across one investor's portfolio, pulled from each company's own job board and updated twice daily." />
-  <meta property="og:url" content="https://find-dev-jobs.org/firm.html" />
+  <meta property="og:url" content="https://find-dev-jobs.org/firm" />
   <meta property="og:image" content="https://find-dev-jobs.org/og.png?v=4" />
   <meta property="og:image:width" content="1200" />
   <meta property="og:image:height" content="630" />
