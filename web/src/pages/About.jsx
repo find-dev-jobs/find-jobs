@@ -1,10 +1,11 @@
 // The about page (about.html): why the list exists, set as an article at a measure
 // narrow enough to read comfortably, which the rest of the site has no need for because
 // it is all lists and controls. Under the lead, the live count of job clicks (it stays
-// absent until there are enough to mean something; see Counter).
+// absent until there are enough to mean something; see Counter). Further down: who
+// runs it and how to reach them, and what comes next.
 import SiteHeader from "../components/SiteHeader.jsx";
 import SiteFooter from "../components/SiteFooter.jsx";
-import { Counter, REPO_URL } from "../components/HeaderExtras.jsx";
+import { CONTACT_EMAIL, Counter, REPO_URL } from "../components/HeaderExtras.jsx";
 import { CONTAINER } from "../lib/layout.js";
 
 // Prose: headings, paragraphs, lists and links styled from the article down, so the
@@ -62,9 +63,11 @@ export default function About() {
           <section>
             <h2>What it is</h2>
             <p>
-              Around <strong>12,000 engineering roles</strong> at more than{" "}
-              <strong>1,600 companies</strong>, drawn from the portfolios of{" "}
-              <strong>70 US venture firms</strong>, across <strong>19 US metros</strong> plus remote.
+              Around <strong>13,000 engineering roles</strong> at nearly{" "}
+              <strong>2,500 US companies</strong>, across <strong>22 US metros</strong> plus remote,
+              and a separate India list of about <strong>1,900 roles</strong> at{" "}
+              <strong>540 companies</strong>. Both are drawn from the portfolios of more than{" "}
+              <strong>120 venture firms</strong>.
             </p>
             <p>
               Where a company publishes to its own applicant tracking system, that listing is read
@@ -72,6 +75,21 @@ export default function About() {
               re-checked twice a day. You can filter by city, seniority, company, company size,
               role, industry, funding stage, salary and investor, and save any combination of those
               to come back to.
+            </p>
+          </section>
+
+          <section>
+            <h2>Who runs it</h2>
+            <p>
+              Find Dev Jobs is built and run by <strong>Yash Patodkar</strong>, its founder. I
+              write the scraper, the site and the list of investors, and I read the feedback that
+              comes in.
+            </p>
+            <p>
+              To reach me about a broken listing, a company that is missing, a partnership or
+              anything else, email{" "}
+              <a href={"mailto:" + CONTACT_EMAIL} id="about-email">{CONTACT_EMAIL}</a>, or use the
+              Feedback button on any page.
             </p>
           </section>
 
@@ -96,6 +114,32 @@ export default function About() {
               It does not cover every company, or every city, or non-engineering roles. It cannot
               tell you whether a company is any good. And a listing occasionally outlives the job —
               boards are not always tidied up after a role is filled.
+            </p>
+          </section>
+
+          <section>
+            <h2>What comes next</h2>
+            <p>The list started with startups. It is growing in three directions:</p>
+            <ul>
+              <li>
+                <strong>Public companies.</strong> Software roles at{" "}
+                <a href={REPO_URL + "/issues/113"} target="_blank" rel="noopener noreferrer">S&amp;P&nbsp;500</a>{" "}
+                and <a href={REPO_URL + "/issues/123"} target="_blank" rel="noopener noreferrer">Nasdaq-100</a>{" "}
+                companies, in the US and India, as their own list beside the startup one.
+              </li>
+              <li>
+                <strong>A list that stays fast and fresh.</strong> Keeping the page quick as it
+                grows past 15,000 roles, and catching career boards that stop answering before you
+                notice.
+              </li>
+              <li>
+                <strong>Searches that come to you.</strong> Email alerts for saved searches, and
+                suggested searches based on your resume. These are still being worked out.
+              </li>
+            </ul>
+            <p>
+              Everything planned is tracked in the open, in the{" "}
+              <a href={REPO_URL + "/issues"} target="_blank" rel="noopener noreferrer" id="about-roadmap">project's issues on GitHub</a>.
             </p>
           </section>
 

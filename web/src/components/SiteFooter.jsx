@@ -2,7 +2,7 @@
 //
 // <SiteFooter>{page-specific blocks}</SiteFooter>
 //   Renders the page's own blocks (each a <section> with an <h3> and text), then what
-//   every page shares: the privacy note, Star on GitHub, the like heart and LinkedIn.
+//   every page shares: the privacy note, Star on GitHub, the like heart, email and LinkedIn.
 //
 // The blocks are styled from here (the h3s, paragraphs and links inside them), so a
 // page writes plain markup. The footer sits at the foot of the window on a short page:
@@ -12,7 +12,8 @@ import { cn } from "cn";
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { CONTAINER } from "@/lib/layout.js";
-import { Heart, StarOnGitHub } from "./HeaderExtras.jsx";
+import { MailIcon } from "lucide-react";
+import { CONTACT_EMAIL, Heart, StarOnGitHub } from "./HeaderExtras.jsx";
 
 /**
  * What is kept where: present and findable on every page, set smaller than anything
@@ -49,6 +50,23 @@ function LinkedIn() {
   );
 }
 
+// A plain mailto link to the person who runs the site, so every page says how to
+// reach a human.
+function Email() {
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <Button asChild variant="ghost" size="icon-sm" className="text-muted-foreground">
+          <a href={"mailto:" + CONTACT_EMAIL} aria-label={"Email " + CONTACT_EMAIL} data-contact="footer">
+            <MailIcon className="size-3.5" aria-hidden="true" />
+          </a>
+        </Button>
+      </TooltipTrigger>
+      <TooltipContent>{CONTACT_EMAIL}</TooltipContent>
+    </Tooltip>
+  );
+}
+
 // The page's blocks: a heading and a few lines (or a list) each, side by side from md.
 const BLOCKS = cn(
   "grid gap-x-12 gap-y-8 md:grid-cols-2",
@@ -58,7 +76,7 @@ const BLOCKS = cn(
   "[&_a]:font-medium [&_a]:text-foreground [&_a]:underline [&_a]:underline-offset-4",
 );
 
-/** What every footer ends with: the privacy note, then Star on GitHub, the like heart and LinkedIn. */
+/** What every footer ends with: the privacy note, then Star on GitHub, the like heart, email and LinkedIn. */
 export function FooterShared({ className }) {
   return (
     <div className={cn("flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between", className)}>
@@ -66,6 +84,7 @@ export function FooterShared({ className }) {
       <div className="-my-1 -ml-2 flex shrink-0 items-center gap-1 sm:-mr-2 sm:ml-0">
         <StarOnGitHub place="footer" />
         <Heart />
+        <Email />
         <LinkedIn />
       </div>
     </div>
