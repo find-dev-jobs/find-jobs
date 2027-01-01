@@ -13,7 +13,7 @@ import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { CONTAINER } from "@/lib/layout.js";
 import { MailIcon } from "lucide-react";
-import { CONTACT_EMAIL, Heart, StarOnGitHub } from "./HeaderExtras.jsx";
+import { CONTACT_EMAIL, Heart, LINKEDIN_URL, StarOnGitHub } from "./HeaderExtras.jsx";
 
 /**
  * What is kept where: present and findable on every page, set smaller than anything
@@ -38,7 +38,7 @@ function LinkedIn() {
     <Tooltip>
       <TooltipTrigger asChild>
         <Button asChild variant="ghost" size="icon-sm" className="text-muted-foreground">
-          <a href="https://lnkd.in/p/g2hge79J" target="_blank" rel="noopener noreferrer" aria-label="This project on LinkedIn">
+          <a href={LINKEDIN_URL} target="_blank" rel="noopener noreferrer" aria-label="Find Dev Jobs on LinkedIn">
             <svg viewBox="0 0 24 24" className="size-3.5" fill="currentColor" aria-hidden="true" focusable="false">
               <path d="M4.98 3.5C4.98 4.88 3.87 6 2.5 6S0 4.88 0 3.5 1.12 1 2.5 1s2.48 1.12 2.48 2.5zM.22 8.02h4.56V24H.22zM8.34 8.02h4.37v2.18h.06c.61-1.15 2.1-2.37 4.32-2.37 4.62 0 5.47 3.04 5.47 6.99V24h-4.56v-7.28c0-1.74-.03-3.98-2.42-3.98-2.42 0-2.79 1.89-2.79 3.85V24H8.34z" />
             </svg>
