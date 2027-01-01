@@ -15,7 +15,8 @@
 // live click count is on About only. Under md the
 // three links fold into a menu at the right end and the switcher shortens to "US";
 // below 380 px the logo drops its wordmark, so the row never scrolls the page sideways.
-import { CompassIcon, MenuIcon } from "lucide-react";
+import { MenuIcon } from "lucide-react";
+import LogoMark from "./LogoMark.jsx";
 import { cn } from "cn";
 import { Button } from "@/components/ui/button";
 import {
@@ -52,11 +53,13 @@ export default function SiteHeader({ active = null, country = null, account = tr
       <div className={cn(CONTAINER, "flex h-full items-center gap-1")} data-active={active || undefined} data-country={country || undefined}>
         {/* Below 380 px (a 360 px Android phone, a 375 px iPhone mini) the row cannot
             hold the wordmark beside India, Feedback, theme, account and Menu without
-            pushing the page sideways, so the compass stands alone there; the words
-            stay as the link's name. */}
+            pushing the page sideways, so the logo mark stands alone there; the words
+            stay as the link's name. From 380 to 409 px the country button drops its
+            short name and keeps the flag (see CountrySwitcher), which makes room for
+            "Find Dev Jobs". */}
         <a href={jobs} className="-ml-1 mr-1 flex shrink-0 items-center gap-2 rounded-md px-1 py-1 text-sm font-semibold whitespace-nowrap outline-none focus-visible:ring-3 focus-visible:ring-ring">
-          <CompassIcon className="size-5" aria-hidden="true" />
-          <span className="max-[379px]:sr-only">Find Jobs</span>
+          <LogoMark className="size-5" />
+          <span className="max-[379px]:sr-only">Find Dev Jobs</span>
         </a>
         <Separator orientation="vertical" className="mx-0.5 data-vertical:h-5 data-vertical:self-center md:mx-1" />
         <CountrySwitcher country={country} />

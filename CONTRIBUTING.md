@@ -1,4 +1,4 @@
-# Contributing to Find Jobs
+# Contributing to Find Dev Jobs
 
 Bug fixes, focused improvements, and tests are welcome. Open an issue before a large
 feature or architectural change so we can agree on its scope.

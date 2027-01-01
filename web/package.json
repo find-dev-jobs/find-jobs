@@ -3,7 +3,7 @@
   "private": true,
   "version": "0.0.0",
   "type": "module",
-  "description": "The Find Jobs pages in React. Builds to web/dist; the API, scraper and scripts at the repo root stay dependency-free.",
+  "description": "The Find Dev Jobs pages in React. Builds to web/dist; the API, scraper and scripts at the repo root stay dependency-free.",
   "scripts": {
     "dev": "vite",
     "build": "vite build",

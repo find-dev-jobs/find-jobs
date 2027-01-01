@@ -132,7 +132,7 @@ async function sendFeedbackEmail(payload) {
       body: JSON.stringify({
         from,
         to: [to],
-        subject: `Find Jobs feedback: ${TOPIC_LABELS[payload.topic] || payload.topic}`,
+        subject: `Find Dev Jobs feedback: ${TOPIC_LABELS[payload.topic] || payload.topic}`,
         html:
           `<p><strong>${escapeHtml(TOPIC_LABELS[payload.topic] || payload.topic)}</strong></p>` +
           `<p style="white-space:pre-wrap">${escapeHtml(payload.message)}</p><hr>` +
