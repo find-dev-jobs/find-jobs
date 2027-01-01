@@ -3,9 +3,10 @@
 // them, comes from lib/moved.js; a first-time visitor never sees it.
 import { useRef, useState } from "react";
 import {
-  ArrowRightIcon, BookmarkIcon, CheckIcon, CompassIcon, CopyIcon, EyeIcon, LogInIcon,
+  ArrowRightIcon, BookmarkIcon, CheckIcon, CopyIcon, EyeIcon, LogInIcon,
   Settings2Icon, SlidersHorizontalIcon,
 } from "lucide-react";
+import LogoMark from "./LogoMark.jsx";
 import { Button } from "@/components/ui/button";
 import {
   Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
@@ -66,7 +67,7 @@ export default function WelcomeBack() {
       >
         <DialogHeader className="items-center gap-3 text-center sm:text-center">
           <span className="flex size-12 items-center justify-center rounded-full bg-muted">
-            <CompassIcon className="size-6" aria-hidden="true" />
+            <LogoMark className="size-6" />
           </span>
           <div className="grid gap-1.5">
             <DialogTitle className="text-xl font-semibold tracking-tight">Welcome back</DialogTitle>
