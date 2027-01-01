@@ -1,7 +1,7 @@
 // The Find Dev Jobs mark: a magnifying glass with code brackets in the lens ("find"
 // + "dev"). Drawn on currentColor at lucide's 24-unit grid and 2-unit stroke, so it
 // sits beside the header's other icons and follows the theme. The filled tile version
-// (black, lime brackets) is public/favicon.svg, also used for the share image.
+// (white, with the mark in black) is public/favicon.svg, also used for the share image.
 import { cn } from "cn";
 
 export default function LogoMark({ className, ...props }) {
