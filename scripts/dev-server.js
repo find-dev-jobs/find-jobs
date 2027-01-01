@@ -209,6 +209,6 @@ const server = http.createServer(async (req, res) => {
 // e.g. to test from a phone on the same Wi-Fi.
 const HOST = process.env.HOST || "127.0.0.1";
 server.listen(PORT, HOST, () => {
-  console.log(`Find Jobs API and data at http://localhost:${PORT}`);
+  console.log(`Find Dev Jobs API and data at http://localhost:${PORT}`);
   console.log(`Scrapeable boards: ${Object.values(BOARDS).filter((b) => b.platform).length}`);
 });
