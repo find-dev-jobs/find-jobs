@@ -6,7 +6,22 @@ const { CITY_MATCHERS, INDIA_METROS, ROLE_PATTERNS, EXCLUDE_TITLE, BLOCKED_COMPA
 // Punctuation and case carry no meaning in a company name here: "TENEX.AI", "Tenex.ai"
 // and "Tenex AI" are the same employer, and boards disagree about which to publish.
 const nameKey = (s) => String(s || "").toLowerCase().replace(/[^a-z0-9]/g, "");
-const hostKey = (s) => String(s || "").toLowerCase().replace(/^https?:\/\//, "").replace(/^www\./, "").split("/")[0];
+// The host a domain or URL names, however a board writes it: bare, as a full URL,
+// with a port, userinfo or a query, or in the fully qualified trailing-dot form.
+// All of those are the same host, and the blocked-domain and country checks below
+// compare hosts, so they have to read them the same way. Parsed as a URL, like
+// domainOf in registry.js; the string trim is only for values no URL parser takes.
+const hostKey = (s) => {
+  const raw = String(s || "").trim();
+  if (!raw) return "";
+  let host = "";
+  try {
+    host = new URL(/^https?:\/\//i.test(raw) ? raw : `https://${raw}`).hostname;
+  } catch {
+    host = raw.replace(/^https?:\/\//i, "").split(/[/?#]/)[0].split("@").pop().split(":")[0];
+  }
+  return host.toLowerCase().replace(/^www\./, "").replace(/\.+$/, "");
+};
 
 const BLOCKED_NAMES = new Set(BLOCKED_COMPANIES.flatMap((b) => (b.names || []).map(nameKey)));
 const BLOCKED_DOMAINS = BLOCKED_COMPANIES.map((b) => b.domain).filter(Boolean).map(hostKey);
