@@ -98,7 +98,9 @@ function loadAuth(fetch) {
 
   const sandbox = {
     useSyncExternalStore: (_sub, snap) => snap(),
-    seenStore: { all: () => ({}), merge: () => {} },
+    seenStore: { all: () => ({}), merge: () => {}, clear: () => {} },
+    recordsOwner: () => null,
+    setRecordsOwner: () => true,
     presets: { all: () => [], replaceAll: () => {} },
     saved: { replaceAll: () => {} },
     savedItems: () => [],
@@ -106,6 +108,8 @@ function loadAuth(fetch) {
     visitorId: () => "v1",
     fetch,
     URLSearchParams,
+    AbortController,
+    AbortSignal,
     setTimeout,
     clearTimeout,
     module: { exports: {} },

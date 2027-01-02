@@ -7,10 +7,15 @@
 // Signing in sends what this browser already had (opened jobs, saved filters, saved
 // jobs) with the token, and the account's merged copy comes back. While signed in, each
 // change is copied to the account, and a page load pulls the account's copy.
+//
+// From sign-in on, the records in this browser are the account's (lib/owner.js says
+// whose). Signing out clears them, so the next person to sign in on a shared computer
+// neither sees them nor gets them added to their own account.
 import { useSyncExternalStore } from "react";
 import { seenStore } from "./seen.js";
 import { presets } from "./presets.js";
 import { saved, savedItems } from "./saved.js";
+import { onOwnerChangedElsewhere, recordsOwner, setRecordsOwner } from "./owner.js";
 import { adoptName, visitorId } from "./visitor.js";
 
 const API = "api";
@@ -95,9 +100,18 @@ export async function renderGoogleButton(el, options) {
 }
 
 // ---- signing in and out -------------------------------------------------------
-// Sign-in and sign-out requests take turns, so the page ends in the same state as the session.
+// Goes up whenever who is signed in may have changed, so an answer to an earlier
+// question ("who am I?", "what does this account hold?") is dropped, not applied.
+let turn = 0;
+
+// Sign-in and sign-out requests take turns, so the page ends in the same state as the
+// session. Across tabs too, as they share its cookie: a slow sign-out's answer must not
+// arrive after a newer sign-in's and take its cookie away. `signal` gives up a turn that
+// has not come yet, so it never runs later.
 let lastRequest = Promise.resolve();
-const inTurn = (request) => (lastRequest = lastRequest.then(request, request));
+const inTurn = (request, signal) => (typeof navigator !== "undefined" && navigator.locks
+  ? navigator.locks.request("find-jobs-session", signal ? { signal } : {}, request)
+  : (lastRequest = lastRequest.then(request, request)));
 
 let signingIn = false;
 async function onCredential(credential) {
@@ -107,13 +121,12 @@ async function onCredential(credential) {
 }
 async function sendCredential(credential) {
   try {
-    const r = await call("/auth/google", json("POST", {
-      credential,
-      visitor: visitorId(),
-      seen: seenStore.all(),
-      filters: presets.all(),
-      saved: savedItems(),
-    }));
+    // Only what was made while signed out goes along. Records still marked as an
+    // account's are already on that account, and this may be somebody else.
+    const local = recordsOwner() ? {} : { seen: seenStore.all(), filters: presets.all(), saved: savedItems() };
+    const r = await call("/auth/google", json("POST", { credential, visitor: visitorId(), ...local }));
+    turn++;
+    claimRecords(r.account.id);
     applySync(r.sync);
     signedIn(r.account);
   } catch (err) {
@@ -129,29 +142,41 @@ function signedIn(account) {
   set({ account, signInOpen: account ? false : state.signInOpen, error: "", signingOut: signingOutInFlight, signOutError: "" });
 }
 
+const SIGN_OUT_FAILED = "Could not sign out right now. Please try again.";
+const SIGN_OUT_WAIT = 10000; // for its turn and the request together
+const UPLOAD_WAIT = 3000;
 let signingOutInFlight = false;
+
+/** Resolves true once the server has ended the session; otherwise the account stays. */
 export async function signOut() {
   if (signingOutInFlight) return false;
   signingOutInFlight = true;
   set({ signingOut: true, signOutError: "" });
-  return inTurn(sendSignOut);
-}
-async function sendSignOut() {
+  const signal = AbortSignal.timeout(SIGN_OUT_WAIT);
   try {
-    await call("/auth/logout", json("POST", {}), "Could not sign out right now. Please try again.");
-    try { if (typeof window !== "undefined" && window.google && window.google.accounts) window.google.accounts.id.disableAutoSelect(); } catch { /* fine */ }
-    set({ account: null, signingOut: false, signOutError: "" });
+    await inTurn(() => sendSignOut(signal), signal);
     return true;
   } catch (err) {
-    set({
-      signingOut: false,
-      // Without a status the request itself failed, and the message is the browser's own.
-      signOutError: (err && err.status && err.message) || "Could not sign out right now. Please try again.",
-    });
+    // Without a status the request itself failed, and the message is the browser's own.
+    set({ signingOut: false, signOutError: (err && err.status && err.message) || SIGN_OUT_FAILED });
     return false;
   } finally {
     signingOutInFlight = false;
   }
+}
+async function sendSignOut(signal) {
+  // A job saved a moment ago may not have reached the account yet, and is about to be
+  // cleared. Only so long, though: a stuck upload must not stop anyone signing out.
+  let timer;
+  await Promise.race([sendPending(), new Promise((resolve) => { timer = setTimeout(resolve, UPLOAD_WAIT); })]);
+  clearTimeout(timer);
+  await call("/auth/logout", { ...json("POST", {}), signal }, SIGN_OUT_FAILED);
+  turn++;
+  cancelPending();
+  clearRecords();
+  setRecordsOwner(null);
+  try { if (typeof window !== "undefined" && window.google && window.google.accounts) window.google.accounts.id.disableAutoSelect(); } catch { /* fine */ }
+  set({ account: null, signingOut: false, signOutError: "" });
 }
 
 export const clearSignOutError = () => set({ signOutError: "" });
@@ -166,6 +191,35 @@ export function requestResumeSignIn() {
 export const closeResumeSignIn = () => set({ signInOpen: false, error: "" });
 
 // ---- keeping the account in step ---------------------------------------------
+function clearRecords() {
+  seenStore.clear();
+  syncingIn = true;
+  try {
+    presets.replaceAll([]);
+    saved.replaceAll([]);
+  } finally {
+    syncingIn = false;
+  }
+}
+
+// The records here are this account's from now on. Another account's go first. The
+// owner is written before the account's records are, so a page closed in between never
+// leaves them looking like a visitor's.
+function claimRecords(id) {
+  const owner = recordsOwner();
+  if (owner && owner !== id) {
+    cancelPending();
+    clearRecords();
+  }
+  if (setRecordsOwner(id)) return;
+  // Storage is full. Unmarked, the account's records would pass for a visitor's on the
+  // next visit, so they make room for the marker. Back after it goes what still fits;
+  // the rest lasts this visit, long enough to reach the account if it has no copy.
+  const kept = { seen: seenStore.all(), filters: presets.all(), saved: savedItems() };
+  clearRecords();
+  if (setRecordsOwner(id)) applySync(kept);
+}
+
 let syncingIn = false;
 function applySync(sync) {
   if (!sync) return;
@@ -179,33 +233,70 @@ function applySync(sync) {
   }
 }
 
+// Changes the account does not have yet: path -> { timer, send }. One stays here until
+// its upload succeeds; a failed one goes again with the next change, or at sign-out.
+const unsent = new Map();
+const uploading = new Set();
+let seenBatch = {};
+let uploads = new AbortController();
+
+function sendNow(path) {
+  const change = unsent.get(path);
+  clearTimeout(change.timer);
+  const upload = change.send(uploads.signal)
+    .then(() => { if (unsent.get(path) === change) unsent.delete(path); }, () => { /* still unsent */ })
+    .finally(() => uploading.delete(upload));
+  uploading.add(upload);
+  return upload;
+}
+function sendSoon(path, ms, send) {
+  if (unsent.has(path)) clearTimeout(unsent.get(path).timer);
+  unsent.set(path, { send, timer: setTimeout(() => sendNow(path), ms) });
+}
+// Stops uploads under way too: the browser would send one still queued with whatever
+// session cookie it has by then.
+function cancelPending() {
+  unsent.forEach(({ timer }) => clearTimeout(timer));
+  unsent.clear();
+  seenBatch = {};
+  uploads.abort();
+  uploads = new AbortController();
+}
+async function sendPending() {
+  await Promise.all(uploading);
+  await Promise.all([...unsent.keys()].map(sendNow));
+}
+
+const sendSaved = (signal) => call("/sync/saved", { ...json("PUT", { items: savedItems() }), signal });
+const sendFilters = (signal) => call("/sync/filters", { ...json("PUT", { items: presets.all() }), signal });
+async function sendSeen(signal) {
+  const batch = seenBatch, sent = { ...batch };
+  await call("/sync/seen", { ...json("POST", { seen: sent }), signal });
+  for (const id of Object.keys(sent)) delete batch[id];
+}
+
 if (typeof window !== "undefined") {
   // Opened jobs go up in small batches: a burst of clicks is one request.
-  let seenBatch = {};
-  let seenTimer = null;
   addEventListener("seen-change", (e) => {
     if (!state.account || syncingIn || !e.detail) return;
     seenBatch[e.detail.id] = e.detail.ts;
-    clearTimeout(seenTimer);
-    seenTimer = setTimeout(() => {
-      const seen = seenBatch;
-      seenBatch = {};
-      call("/sync/seen", json("POST", { seen })).catch(() => { /* the next page load reconciles */ });
-    }, 1500);
+    sendSoon("/sync/seen", 1500, sendSeen);
   });
-
-  let savedTimer = null;
   addEventListener("saved-change", () => {
-    if (!state.account || syncingIn) return;
-    clearTimeout(savedTimer);
-    savedTimer = setTimeout(() => { call("/sync/saved", json("PUT", { items: savedItems() })).catch(() => {}); }, 600);
+    if (state.account && !syncingIn) sendSoon("/sync/saved", 600, sendSaved);
+  });
+  addEventListener("presets-change", () => {
+    if (state.account && !syncingIn) sendSoon("/sync/filters", 600, sendFilters);
   });
 
-  let filterTimer = null;
-  addEventListener("presets-change", () => {
-    if (!state.account || syncingIn) return;
-    clearTimeout(filterTimer);
-    filterTimer = setTimeout(() => { call("/sync/filters", json("PUT", { items: presets.all() })).catch(() => {}); }, 600);
+  // Another tab signed in or out. The session cookie is shared, so anything waiting
+  // here would go to whoever is signed in now: drop it, and ask the server who that is.
+  onOwnerChangedElsewhere((owner) => {
+    // While a page is still finding out who is signed in, its answers may be out of date.
+    if (!started || (!loading && owner === (state.account ? state.account.id : null))) return;
+    cancelPending();
+    set({ account: null });
+    started = load();
   });
 }
 
@@ -213,27 +304,52 @@ if (typeof window !== "undefined") {
 // Only once a page shows something that needs it (the account button, the resume
 // card): the investor directory and About never ask the server who you are.
 let started = null;
-function start() {
+export function start() {
   if (!started) started = load();
   return started;
 }
+let loading = 0;
 async function load() {
-  let account = null;
+  loading++;
+  try { return await loadAccount(); } finally { loading--; }
+}
+async function loadAccount() {
+  const mine = ++turn;
+  let account = null, answered = false;
   try {
     clientId = (await call("/auth/config")).clientId;
     account = (await call("/auth/me")).account;
+    answered = true;
   } catch {
     // A static host has no /api/auth: sign-in is simply not offered.
     clientId = null;
   }
+  if (mine !== turn) return state.account;
   if (account) {
+    claimRecords(account.id);
     try {
       const sync = await call("/sync");
+      if (mine !== turn) return state.account;
+      // Another tab signed out a moment ago, and its event has not arrived yet.
+      if (recordsOwner() !== account.id) return load();
       applySync(sync);
       // First load after this browser saved filters or jobs while the account had none.
-      if (sync.filters === null && presets.all().length) call("/sync/filters", json("PUT", { items: presets.all() })).catch(() => {});
-      if (sync.saved === null && savedItems().length) call("/sync/saved", json("PUT", { items: savedItems() })).catch(() => {});
-    } catch { /* history sync is a convenience; the page works without it */ }
+      if (sync.filters === null && presets.all().length) sendSoon("/sync/filters", 0, sendFilters);
+      if (sync.saved === null && savedItems().length) sendSoon("/sync/saved", 0, sendSaved);
+    } catch (err) {
+      // Otherwise history sync is a convenience; the page works without it.
+      if (err.status === 401 && mine === turn) { // signed out since /auth/me answered
+        if (recordsOwner() !== account.id) return load(); // and the records are not this account's to clear
+        account = null;
+      }
+    }
+    if (mine !== turn) return state.account;
+  }
+  if (!account && answered && recordsOwner()) {
+    // The session ran out, which is signing out too. (Not when the server could not be
+    // reached: that says nothing about who is signed in.)
+    clearRecords();
+    setRecordsOwner(null);
   }
   set({ ready: true, enabled: !!clientId });
   signedIn(account);
