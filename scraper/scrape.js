@@ -12,6 +12,7 @@ const { runScrape } = require("./pipeline");
 const { BOARDS } = require("./boards");
 const { STATE_FILE, loadState, atomicJson, withStateLock } = require("./registry");
 const { labelJobs } = require("./classify");
+const { boardHealth, healthSummary } = require("./health");
 
 const ROOT = path.join(__dirname, "..");
 const DATA = path.join(ROOT, "data");
@@ -87,8 +88,22 @@ async function main() {
   });
 }
 
+// What the run's page on GitHub shows. Optional, as classification is: it must not cost
+// the deploy.
+async function writeSummary(health, args, file = process.env.GITHUB_STEP_SUMMARY) {
+  if (!file) return;
+  const [title, kinds] = args.has("--discover-only") ? ["Discovery", ["investor"]]
+    : args.has("--jobs-only") ? ["Job refresh", ["company"]] : ["Scrape", ["investor", "company"]];
+  try {
+    await fsp.appendFile(file, healthSummary({ title, kinds, ...health }));
+  } catch (err) {
+    console.warn(`Run summary skipped: ${err.message}`);
+  }
+}
+
 async function refresh(state, args) {
   const started = Date.now();
+  const before = boardHealth(state);
 
   const results = await runScrape((event, data) => {
     if (event === "phase" && data.phase === "ats") {
@@ -119,6 +134,8 @@ async function refresh(state, args) {
     }
   }, { state, forceDiscovery: args.has("--discover"), discoveryOnly: args.has("--discover-only"), jobsOnly: args.has("--jobs-only") });
 
+  await writeSummary({ before, after: boardHealth(state), ms: Date.now() - started }, args);
+
   for (const { firmId, reason } of results.discovery.errors) console.warn(`Discovery ${firmId}: ${reason}; retaining previous observations`);
   if (args.has("--discover-only")) {
     await atomicJson(STATE_FILE, state);
@@ -146,4 +163,4 @@ if (require.main === module) main().catch((err) => {
   process.exit(1);
 });
 
-module.exports = { main, splitDescriptions };
+module.exports = { main, splitDescriptions, writeSummary };

@@ -43,7 +43,8 @@ aws/        the API: a Lambda (aws/lambda/) on Postgres, for accounts, saved sta
 deploy/     the Cloudflare Pages worker that forwards /api/auth, /api/sync, /api/resumes
             and /api/match to the Lambda.
 scripts/    dev-server.js (local API), build.js (the deployable site), refresh.js,
-            stats.js, feature-pick.js, package-api.js, and the validation scripts.
+            stats.js, feature-pick.js, package-api.js, board-issues.js (an issue per
+            broken board), and the validation scripts.
 test/       unit tests (*.test.js), the browser test (jd-ux.e2e.cjs) and a database
             integration test.
 docs/       the change log and the database diagram.
@@ -108,6 +109,8 @@ a filtered list can be shared; saved filters can be shared as a `?f=` link.
    replaces the old board. Attempts are limited to 24 companies per run, four at a
    time, with a seven-day cooldown and oldest attempts first. Remaining work stays
    queued. Unsupported ATS jobs use the latest successful weekly VC snapshot.
+   How every board is doing is on the run's page on GitHub, and boards that keep
+   failing get an issue: see [When a board breaks](operations.md#when-a-board-breaks).
 4. **Employee counts**: when at least 30 days old, counts are refreshed from the next
    successful discovery observation with a source URL and observation date. Missing
    counts stay unknown; absent evidence never receives a new verification date.

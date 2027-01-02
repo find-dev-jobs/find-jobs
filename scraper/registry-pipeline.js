@@ -207,7 +207,7 @@ async function refreshRegistry(state, onEvent = () => {}, options = {}) {
       discovery.succeeded++;
     } else {
       const reason = result.reason || "Invalid discovery response";
-      state.boards[id] = { ...prior, lastAttemptAt: now, lastError: reason };
+      state.boards[id] = { ...prior, lastAttemptAt: now, lastError: reason, consecutiveFailures: (prior?.consecutiveFailures || 0) + 1 };
       discovery.errors.push({ firmId: id, reason });
     }
   }

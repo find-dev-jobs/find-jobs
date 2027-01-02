@@ -264,7 +264,7 @@ async function discoverPortfolios(state, options = {}) {
       p.firms[id] = { lastDiscoveryAt: now, lastAttemptAt: now, lastError: null, companies: companies.length };
       summary.firms++;
     } catch (err) {
-      p.firms[id] = { ...prior, lastAttemptAt: now, lastError: err.message };
+      p.firms[id] = { ...prior, lastAttemptAt: now, lastError: err.message, consecutiveFailures: (prior.consecutiveFailures || 0) + 1 };
       summary.firmErrors.push({ firmId: id, reason: err.message });
     }
     onEvent("progress", { phase: "portfolios", firmId: id, count: p.firms[id].companies ?? 0, error: p.firms[id].lastError });
