@@ -208,7 +208,19 @@ test("a conflicting portfolio domain is recorded once per source for review", ()
   ]);
 });
 
-test("add can correct an unresolved company by id without creating a duplicate", () => {
+test("list by name shows IDs even when companies have no conflicts", () => {
+  const { companySummary } = require("../scripts/companies");
+  const state = seeded(), co = state.companies["ashby:acme"];
+  const other = observeCompany(state, job({ domain: "wrong.test", url: "https://wrong.test/jobs" }), { now });
+  observeCompany(state, job({ company: "Elsewhere", domain: "elsewhere.test", url: "https://elsewhere.test" }), { now });
+  assert.equal(companySummary(state).matches, undefined);
+  assert.deepEqual(companySummary(state, "ACME").matches, [
+    { id: co.id, company: "Acme", key: co.key, domain: "acme.test" },
+    { id: other.id, company: "Acme", key: null, domain: "wrong.test" },
+  ]);
+});
+
+test("add can correct an unresolved company by id without creating a duplicate", async () => {
   const { companyForAdd, companySummary } = require("../scripts/companies");
   const state = emptyState();
   const co = observeCompany(state, job({ domain: "wrong.test", url: "https://jobs.wrong.test" }), { now: initial, firmId: "vc" });
@@ -222,8 +234,26 @@ test("add can correct an unresolved company by id without creating a duplicate",
   assert.deepEqual(Object.keys(state.companies), [co.id]);
   assert.equal(co.meta.domain, "right.test");
   assert.equal(co.domainConflicts, undefined);
-  assert.equal(co.careersUrl, null);
+  assert.equal(co.careersUrl, "https://jobs.ashbyhq.com/acme");
+  assert.equal(co.key, null);
+  // Repeating the correction after a timeout is not a successful board check.
+  companyForAdd(state, co.careersUrl, { "--id": id, "--website": "right.test" }, now);
+  assert.equal(co.key, null);
   assert.deepEqual(co.firms, ["vc"]);
+  const retry = await resolveCareers(structuredClone(co), { read: async (url) => ({ url, html: "" }) });
+  assert.equal(retry.candidates[0].slug, "acme");
+});
+
+test("a correction saves the supplied careers page without replacing a working board or its jobs", async () => {
+  const { companyForAdd } = require("../scripts/companies");
+  const state = seeded(), co = state.companies["ashby:acme"];
+  const jobs = structuredClone(co.lastJobs), visited = [];
+  const url = "https://careers.right.test/openings";
+  companyForAdd(state, url, { "--id": co.id, "--website": "right.test" }, now);
+  await resolveCareers(co, { read: async (page) => { visited.push(page); return { url: page, html: "" }; } });
+  assert.equal(visited[0], url);
+  assert.equal(co.key, "ashby:acme");
+  assert.deepEqual(co.lastJobs, jobs);
 });
 
 test("an explicit correction never selects another company's board or guesses an unknown id", () => {

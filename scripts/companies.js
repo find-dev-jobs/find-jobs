@@ -7,8 +7,13 @@ const { resolveCareers } = require("../scraper/careers");
 const { recordSuccess } = require("../scraper/registry-pipeline");
 const { STATE_FILE, SEED_FILE, loadState, atomicJson, withStateLock, observeCompany, confirmDomain, atsEntry, domainOf, boardKey, seedPayload } = require("../scraper/registry");
 
-function companySummary(state) {
+function companySummary(state, name) {
   const companies = Object.values(state.companies);
+  const identity = (c) => ({ id: c.id, company: c.company, key: c.key, domain: domainOf(c.meta.domain) });
+  if (name) {
+    const query = name.toLowerCase();
+    return { matches: companies.filter((c) => c.company.toLowerCase().includes(query)).map(identity) };
+  }
   return {
     companies: companies.length,
     connected: companies.filter((c) => c.key).length,
@@ -16,7 +21,7 @@ function companySummary(state) {
     failing: companies.filter((c) => c.lastError).length,
     updatedAt: state.updatedAt,
     domainConflicts: companies.filter((c) => c.domainConflicts?.length).map((c) => ({
-      id: c.id, company: c.company, key: c.key, domain: domainOf(c.meta.domain), observations: c.domainConflicts,
+      ...identity(c), observations: c.domainConflicts,
     })),
   };
 }
@@ -42,20 +47,26 @@ function companyForAdd(state, url, flags, now) {
     domain: domainOf(website || (!ats ? url : null)),
   }, { now, sourceUrl: url, target });
   if (!co) throw new Error("Company is excluded by scraper configuration");
-  if (website) confirmDomain(co, website, now);
+  if (website) {
+    confirmDomain(co, website, now);
+    // Keep the supplied page for retry even if today's board check fails.
+    co.careersUrl = url;
+  }
   return co;
 }
 
 async function main() {
-  const [command = "list", url, ...args] = process.argv.slice(2);
+  const [command = "list", ...args] = process.argv.slice(2);
+  const url = command === "add" ? args.shift() : null;
   if (command === "--help") {
-    console.log("node scripts/companies.js list\nnode scripts/companies.js seed\nnode scripts/companies.js export-seed\nnode scripts/companies.js add <website-or-careers-url> [--name <name>] [--website <url> [--id <company-id>]]\nImports and changes are local. export-seed writes config/companies.json for review and deployment.");
+    console.log("node scripts/companies.js list [--name <name>]\nnode scripts/companies.js seed\nnode scripts/companies.js export-seed\nnode scripts/companies.js add <website-or-careers-url> [--name <name>] [--website <url> [--id <company-id>]]\nImports and changes are local. export-seed writes config/companies.json for review and deployment.");
     return;
   }
   if (!["list", "seed", "export-seed", "add"].includes(command)) throw new Error("Unknown command; use --help");
   const flags = {};
+  const allowed = command === "add" ? ["--name", "--website", "--id"] : command === "list" ? ["--name"] : [];
   for (let i = 0; i < args.length; i += 2) {
-    if (!["--name", "--website", "--id"].includes(args[i]) || !args[i + 1]) throw new Error("Expected --name, --website or --id with a value");
+    if (!allowed.includes(args[i]) || !args[i + 1]) throw new Error("Unknown option or missing value; use --help");
     flags[args[i]] = args[i + 1];
   }
   return withStateLock(STATE_FILE, async () => {
@@ -67,8 +78,9 @@ async function main() {
       const website = flags["--website"];
       const now = new Date().toISOString();
       const co = companyForAdd(state, url, flags, now);
-      const { candidates, errors } = await resolveCareers(website && boardKey({ url }) ? { ...co, careersUrl: url } : co);
+      const { candidates, errors } = await resolveCareers(co);
       co.lastRepairAt = now;
+      let verified = false;
       for (const candidate of candidates) {
         const key = `${candidate.ats}:${candidate.slug}`;
         const existing = Object.values(state.companies).find((c) => c.id !== co.id && c.key === key);
@@ -86,10 +98,17 @@ async function main() {
         if (!result.ok) { errors.push(result.reason); continue; }
         co.key = key; co.ats = candidate.ats; co.slug = candidate.slug; co.careersUrl = candidate.url;
         recordSuccess(co, result, now);
+        verified = true;
         break;
       }
-      if (!co.lastSuccessAt) co.repairError = errors.join("; ") || "No supported careers board found";
-      console.log(`${co.company}: ${co.lastSuccessAt ? `${co.key}, ${co.lastJobs.length} matching jobs` : `saved for retry (${co.repairError})`}`);
+      if (verified) {
+        co.repairError = null;
+        console.log(`${co.company}: ${co.key}, ${co.lastJobs.length} matching jobs`);
+      } else {
+        co.repairError = errors.join("; ") || "No supported careers board found";
+        const status = co.lastSuccessAt ? `kept ${co.key}` : "saved for retry";
+        console.log(`${co.company}: ${status} (${co.repairError})`);
+      }
     }
     if (command === "seed" || command === "add") await atomicJson(STATE_FILE, state);
     if (command === "export-seed") {
@@ -98,7 +117,7 @@ async function main() {
       await atomicJson(SEED_FILE, seed, 2);
       console.log(`Exported ${companies.length} companies to config/companies.json (no jobs or descriptions).`);
     } else if (command !== "add") {
-      console.log(JSON.stringify(companySummary(state), null, 2));
+      console.log(JSON.stringify(companySummary(state, flags["--name"]), null, 2));
     }
   });
 }

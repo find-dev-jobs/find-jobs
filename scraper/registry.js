@@ -133,7 +133,8 @@ function observeCompany(state, job, { firmId = null, sourceUrl = null, now, seed
     recordDomainConflict(co, { domain, firmId, sourceUrl, observedAt: now });
   } else {
     if (domain && !known) co.meta.domain = job.domain;
-    if (ats && isSupported(ats.ats) && !co.key) {
+    // For a correction by ID, companies.js checks the board before assigning it.
+    if (!target && ats && isSupported(ats.ats) && !co.key) {
       co.ats = ats.ats; co.slug = ats.slug; co.key = `${ats.ats}:${ats.slug}`;
     }
     // Portfolio job pages can recommend other employers during resolution.

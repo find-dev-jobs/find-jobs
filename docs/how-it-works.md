@@ -80,9 +80,12 @@ a filtered list can be shared; saved filters can be shared as a `?f=` link.
    keeps the original and records the conflicting domain and source for review.
    Automatic repair then starts only from the established site. Run
    `node scripts/companies.js list` to see the sources under `domainConflicts`.
-   Use `add <board-url> --website <website>` to replace the saved domain and clear
-   the company's conflicts. If the company has no board yet or its board changed,
-   include `--id <company-id>` using the `id` shown by `list` to correct that record.
+   Use `add <careers-or-board-url> --website <website>` to replace the saved domain
+   and clear the company's conflicts. If the company has no board or its board changed,
+   run `node scripts/companies.js list --name "Example"` to find its ID even without
+   a conflict. Check the domain and board of each match, then pass `--id <company-id>`
+   to `add`. The command saves the supplied URL for retry. A replacement board must
+   return a successful response before it replaces the saved board and jobs.
    A fresh listing can reopen a conflict. Replaying the same cached listing cannot.
    For scheduled runs, pause scheduling and let any active run finish before running
    `node scripts/scraper-state.js restore`. Review and correct that snapshot locally,
