@@ -64,7 +64,7 @@ https://claude.ai/artifact/JrkT6vZ6c1tW1jYej8EYTa
   - `text-sm` (14 px): controls, list metadata, secondary text.
   - `text-[15px] font-medium`: a job title in the list.
   - `text-xl font-semibold`: the job title in the detail pane.
-  - `text-2xl font-semibold tracking-tight`: page titles on Investors and About.
+  - `text-2xl font-semibold tracking-tight`: page titles on Jobs by investor and About.
   - Counts beside counts: add the `tabular` class (tabular figures).
 - **Radius and borders:** shadcn's defaults (`rounded-md` controls, `rounded-lg` /
   `rounded-xl` cards). 1 px borders. Shadows only on overlays (menus, sheets, dialogs),
@@ -79,7 +79,7 @@ https://claude.ai/artifact/JrkT6vZ6c1tW1jYej8EYTa
 
 ```
 SiteHeader     sticky top-0, h-14 (--header-height), z-40, border-b, bg-background/95 + backdrop blur
-  logo · country switcher · Jobs / Investors / About ......... Feedback · theme · account
+  logo · country switcher · Jobs / About ......... Feedback · theme · account
 Filter toolbar sticky below the header on desktop (top: --header-height), z-30, bg-background, border-b
   search · Role · Location · Experience · Career stage · More filters · View
 Results        two columns from 1100 px: the list (tabs, sort, rows, pagination) | the job pane
@@ -96,7 +96,7 @@ in a bottom sheet. Under 1100 px the job opens as a full-height sheet over the l
 
 `SiteHeader({ active, country, account })` and `SiteFooter({ children })` are the
 frame's API; see the comments at the top of each file. `account={false}` keeps the
-sign-in button, and its calls to the server, off a page: Investors, About and the 404
+sign-in button, and its calls to the server, off a page: Jobs by investor, About and the 404
 page never ask who you are (lib/auth.js), as before the redesign.
 
 Pages render `JobsWorkspace` full width, outside `CONTAINER`: the toolbar is a
@@ -114,7 +114,7 @@ Each page also has an `<h1>` (visually hidden on the jobs pages, which have no t
 It is the skip link's target (`id="content"`, `tabIndex={-1}`; `#firm-name` on an
 investor's page), since `<main>` starts with the site header.
 
-Investors (`pages/Firms.jsx`): the cards sit in one section per tier (`TIER_ORDER`), each
+Jobs by investor (`pages/Firms.jsx`, linked from the footer, not the header): the cards sit in one section per tier (`TIER_ORDER`), each
 headed with its count, matching the page's "grouped by how central AI is". The old
 firm-count line under the title is dropped, since the tier toggles show the same counts.
 

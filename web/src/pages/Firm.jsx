@@ -89,7 +89,7 @@ export default function Firm() {
 
   return (
     <>
-      <SiteHeader active="investors" country={null} />
+      <SiteHeader active={null} country={null} />
       {/* Paper, like the header above and the toolbar below it, so everything above the
           list is one white section; ruled off when only a message follows. */}
       <div className={showList ? "bg-background" : "border-b bg-background"}>
@@ -97,7 +97,7 @@ export default function Firm() {
         <header className="pt-6 pb-5 md:pt-8">
           <nav aria-label="Breadcrumb">
             <ol className="flex min-w-0 flex-wrap items-center gap-1.5 text-sm text-muted-foreground">
-              <li><a href="firms.html" className="rounded-sm transition-colors outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring">Investors</a></li>
+              <li><a href="firms.html" className="rounded-sm transition-colors outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring">Jobs by investor</a></li>
               <li aria-hidden="true"><ChevronRight className="size-3.5" /></li>
               <li className="min-w-0 truncate text-foreground" aria-current="page">{firm ? firm.name : "Firm not found"}</li>
             </ol>
