@@ -20,6 +20,6 @@ body:
     id: alternatives
     attributes:
       label: Alternatives
-      description: What have you tried or considered?
+      description: If you have tried or considered alternatives, describe them. Otherwise, you can leave this blank.
     validations:
-      required: true
+      required: false
