@@ -456,3 +456,17 @@ test("a late answer for A does not clear B's records, signed in from another tab
   assert.equal(b.data["find-jobs-records-owner"], "B");
   assert.ok(b.data["find-jobs-saved"].includes("jobB1"));
 });
+
+test("filters are cleared at sign-out even after one failed to save", async () => {
+  const b = browser();
+  const first = await b.open();
+  await first.signIn("A");
+  first.use("jobA1");
+  b.fillStorage();
+  first.presets.save("Too many", { selected: {}, query: "jobA2" });
+  await first.auth.signOut();
+  const next = await b.open();
+  assert.deepEqual(next.records(), all());
+  await next.signIn("B");
+  assert.deepEqual(onServer(b.of("B")), all());
+});
