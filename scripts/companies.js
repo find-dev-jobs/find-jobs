@@ -7,6 +7,20 @@ const { resolveCareers } = require("../scraper/careers");
 const { recordSuccess } = require("../scraper/registry-pipeline");
 const { STATE_FILE, SEED_FILE, loadState, atomicJson, withStateLock, observeCompany, atsEntry, domainOf, seedPayload } = require("../scraper/registry");
 
+function companySummary(state) {
+  const companies = Object.values(state.companies);
+  return {
+    companies: companies.length,
+    connected: companies.filter((c) => c.key).length,
+    unresolved: companies.filter((c) => !c.key).length,
+    failing: companies.filter((c) => c.lastError).length,
+    updatedAt: state.updatedAt,
+    domainConflicts: companies.filter((c) => c.domainConflicts?.length).map((c) => ({
+      company: c.company, key: c.key, domain: domainOf(c.meta.domain), observations: c.domainConflicts,
+    })),
+  };
+}
+
 async function main() {
   const [command = "list", url, ...args] = process.argv.slice(2);
   if (command === "--help") {
@@ -61,10 +75,9 @@ async function main() {
       await atomicJson(SEED_FILE, seed, 2);
       console.log(`Exported ${companies.length} companies to config/companies.json (no jobs or descriptions).`);
     } else if (command !== "add") {
-      const companies = Object.values(state.companies);
-      console.log(JSON.stringify({ companies: companies.length, connected: companies.filter((c) => c.key).length, unresolved: companies.filter((c) => !c.key).length, failing: companies.filter((c) => c.lastError).length, updatedAt: state.updatedAt }, null, 2));
+      console.log(JSON.stringify(companySummary(state), null, 2));
     }
   });
 }
 if (require.main === module) main().catch((err) => { console.error(err.message); process.exitCode = 1; });
-module.exports = { main };
+module.exports = { main, companySummary };

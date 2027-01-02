@@ -3,7 +3,10 @@ const { scrapeFirm } = require("./scraper");
 const { fetchAll, fetchCompany } = require("./ats");
 const { dedupe, isBlockedCompany, companyCountry, inCountry, matchIndiaCity } = require("./match");
 const { resolveCareers } = require("./careers");
-const { DAY, DISCOVERY_INTERVAL, REPAIR_INTERVAL, due, ingestBoard, findCompany, atsEntry, compactBoardJobs } = require("./registry");
+const {
+  DAY, DISCOVERY_INTERVAL, REPAIR_INTERVAL, due, domainOf, ingestBoard,
+  findCompany, recordDomainConflict, atsEntry, compactBoardJobs,
+} = require("./registry");
 const { INDIA_PORTFOLIOS, isIndianFirm } = require("./india");
 const { homepageOrigin, postingHomepage } = require("./homepage");
 const { discoverPortfolios } = require("./portfolio");
@@ -120,6 +123,15 @@ function markVerified(co, now) {
   co.lastAttemptAt = now;
   co.consecutiveFailures = 0;
   co.lastError = null;
+}
+
+function repairTarget(co) {
+  if (!co.domainConflicts?.length) return co;
+  // Resolution follows careersUrl first. After a disagreement, start only
+  // from the established site, including any saved careers page on that site.
+  const domain = domainOf(co.meta.domain);
+  const careersUrl = domain && domainOf(co.careersUrl) === domain ? co.careersUrl : null;
+  return { company: co.company, meta: { domain }, careersUrl };
 }
 
 async function refreshRegistry(state, onEvent = () => {}, options = {}) {
@@ -241,7 +253,7 @@ async function refreshRegistry(state, onEvent = () => {}, options = {}) {
       co.lastRepairAt = now;
       repair.attempted++;
       try {
-        const found = await resolve(co);
+        const found = await resolve(repairTarget(co));
         let reason = found.errors?.join("; ") || "No supported careers board found";
         for (const candidate of found.candidates || []) {
           const key = `${candidate.ats}:${candidate.slug}`;
@@ -258,6 +270,7 @@ async function refreshRegistry(state, onEvent = () => {}, options = {}) {
           if (existing) {
             co.firms = [...new Set([...co.firms, ...existing.firms])];
             co.sources = [...new Set([...co.sources, ...existing.sources])];
+            for (const conflict of existing.domainConflicts || []) recordDomainConflict(co, conflict);
             delete state.companies[existing.id];
           }
           co.boardHistory = [...(co.boardHistory || []), ...(co.key ? [{ key: co.key, changedAt: now }] : [])];

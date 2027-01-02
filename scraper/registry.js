@@ -13,7 +13,7 @@ const STATE_FILE = path.join(__dirname, "../data/scraper-state.json");
 const SEED_FILE = path.join(__dirname, "../config/companies.json");
 // India portfolio websites and their careers systems, as first found (portfolio.js).
 const PORTFOLIO_SEED_FILE = path.join(__dirname, "../config/india-portfolio.json");
-const META_FIELDS = ["staffCount", "size", "stage", "markets", "domain", "logo"];
+const META_FIELDS = ["stage", "markets", "logo"];
 const due = (at, interval, now) => !at || Date.parse(now) - Date.parse(at) >= interval;
 const nameKey = (value) => String(value || "").toLowerCase().replace(/[^a-z0-9]/g, "");
 function domainOf(value) {
@@ -85,6 +85,16 @@ function findCompany(state, job, firmId) {
   return named.length === 1 ? named[0] : named.find((co) => co.firms.includes(firmId));
 }
 
+// Keep observations out of the metadata published with each job. A portfolio
+// can list many jobs for the same company on every discovery run.
+function recordDomainConflict(co, observation) {
+  const { domain, firmId, sourceUrl } = observation;
+  const conflicts = co.domainConflicts ||= [];
+  if (!conflicts.some((c) => c.domain === domain && c.firmId === firmId && c.sourceUrl === sourceUrl)) {
+    conflicts.push(observation);
+  }
+}
+
 function observeCompany(state, job, { firmId = null, sourceUrl = null, now, seeded = false } = {}) {
   if (!job.company || isBlockedCompany({ company: job.company, domain: job.domain, slug: detectAts(job.url)?.slug })) return null;
   const ats = detectAts(job.url);
@@ -100,16 +110,24 @@ function observeCompany(state, job, { firmId = null, sourceUrl = null, now, seed
       lastSuccessAt: null, consecutiveFailures: 0, lastRepairAt: null,
     };
   }
-  if (ats && isSupported(ats.ats) && !co.key) {
-    co.ats = ats.ats; co.slug = ats.slug; co.key = `${ats.ats}:${ats.slug}`;
+  // A portfolio listing can identify the right board and still give the wrong website.
+  const domain = domainOf(job.domain), known = domainOf(co.meta.domain);
+  if (domain && known && domain !== known) {
+    recordDomainConflict(co, { domain, firmId, sourceUrl, observedAt: now });
+  } else {
+    if (domain && !known) co.meta.domain = job.domain;
+    if (ats && isSupported(ats.ats) && !co.key) {
+      co.ats = ats.ats; co.slug = ats.slug; co.key = `${ats.ats}:${ats.slug}`;
+    }
+    // Portfolio job pages can recommend other employers during resolution.
+    if (!co.careersUrl && job.url && (!firmId || ats || !sourceUrl || domainOf(job.url) !== domainOf(sourceUrl))) {
+      co.careersUrl = job.url;
+    }
   }
-  // A portfolio job page can recommend other employers. Do not treat its links as
-  // this company's own careers site during automatic resolution.
-  if (!co.careersUrl && job.url && (!firmId || ats || !sourceUrl || domainOf(job.url) !== domainOf(sourceUrl))) co.careersUrl = job.url;
   if (firmId && !co.firms.includes(firmId)) co.firms.push(firmId);
   if (sourceUrl && !co.sources.includes(sourceUrl)) co.sources.push(sourceUrl);
   co.lastSeenAt = now;
-  for (const field of META_FIELDS.filter((f) => !["staffCount", "size"].includes(f))) {
+  for (const field of META_FIELDS) {
     if (job[field] != null && (!Array.isArray(job[field]) || job[field].length)) co.meta[field] = job[field];
   }
   // Seeing the old value in our own snapshot is not fresh verification. We retain
@@ -204,5 +222,5 @@ function seedPayload(state) {
 module.exports = {
   DAY, DISCOVERY_INTERVAL, HEADCOUNT_INTERVAL, REPAIR_INTERVAL, STATE_FILE, SEED_FILE, PORTFOLIO_SEED_FILE,
   due, domainOf, emptyState, validateState, readJson, atomicJson, withStateLock,
-  boardKey, findCompany, observeCompany, ingestBoard, compactBoardJobs, seedResults, loadState, atsEntry, seedPayload,
+  boardKey, findCompany, observeCompany, recordDomainConflict, ingestBoard, compactBoardJobs, seedResults, loadState, atsEntry, seedPayload,
 };

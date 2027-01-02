@@ -74,7 +74,11 @@ a filtered list can be shared; saved filters can be shared as a `?f=` link.
 1. **Discovery** (`scraper/registry-pipeline.js`): successful portfolio boards are
    revisited after seven days. Failed discovery retries after one day and keeps the
    previous successful observations. Company identity and investor memberships are
-   retained even when a portfolio stops mentioning the company.
+   retained even when a portfolio stops mentioning the company. A listing can fill
+   a missing company domain. If it disagrees with an established domain, the registry
+   keeps the original and records the conflicting domain and source for review.
+   Automatic repair then starts only from the established site. Run
+   `node scripts/companies.js list` to see the sources under `domainConflicts`.
 2. **Job refresh** (`scraper/ats.js`): saved Ashby, Greenhouse and Lever identifiers
    are fetched directly on every scheduled run. A successful empty response removes
    old jobs but retains the company. Failed or malformed responses retain jobs and
