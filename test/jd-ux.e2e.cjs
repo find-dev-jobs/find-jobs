@@ -228,6 +228,24 @@ async function checkResumeAccountBoundary(browser, base) {
   for (const [name,scenario,width=1440] of scenarios) {
     const page = await browser.newPage({viewport:{width,height:900},reducedMotion:'reduce',timezoneId:'America/New_York'});
     page.setDefaultTimeout(8000);
+    // Observe when the page actually consumes a held response, not just when
+    // Playwright has sent it. Each held response carries a fixture-only ID.
+    await page.addInitScript(() => {
+      const fetch = window.fetch.bind(window);
+      const consumed = window.fixtureHeldResponses = new Set();
+      window.fetch = async (...args) => {
+        const response = await fetch(...args);
+        const id = response.headers.get('x-fixture-held-response');
+        if (id) {
+          const json = response.json.bind(response);
+          response.json = async (...args) => {
+            try { return await json(...args); }
+            finally { consumed.add(id); }
+          };
+        }
+        return response;
+      };
+    });
     let account = accounts[0];
     const replies = new Map(), posts = [], errors = [], releases = [];
     page.on('pageerror', error=>errors.push(error.message));
@@ -237,7 +255,10 @@ async function checkResumeAccountBoundary(browser, base) {
         return await Promise.race([promise,new Promise((_,reject)=>{timer=setTimeout(()=>reject(new Error('Fixture response timed out')),8000);})]);
       } finally { clearTimeout(timer); }
     };
+    let heldId = 0;
     const queue = (endpoint,response,hold=false) => {
+      const id = hold ? String(++heldId) : null;
+      if (hold) response = {...response,headers:{...response.headers,'x-fixture-held-response':id}};
       let start, release, done;
       const started = new Promise(resolve=>{start=resolve;});
       const allowed = hold ? new Promise(resolve=>{release=resolve;}) : Promise.resolve();
@@ -247,7 +268,8 @@ async function checkResumeAccountBoundary(browser, base) {
       pending.push({response,start,allowed,done}); replies.set(endpoint,pending);
       return {started:()=>bound(started),finish:async()=>{
         release(); await bound(finished);
-        // The client has the response body; let its async continuation and React draw.
+        await page.waitForFunction(id=>window.fixtureHeldResponses.has(id),id);
+        // Let the consuming async continuation and React draw.
         await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
       }};
     };
