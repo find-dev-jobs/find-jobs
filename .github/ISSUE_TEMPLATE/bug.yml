@@ -27,6 +27,6 @@ body:
     id: environment
     attributes:
       label: Browser and Node version
-      description: Include operating system and versions.
+      description: If the problem is on the website, which browser? If it is a script, which Node version? Include your operating system if relevant.
     validations:
-      required: true
+      required: false
