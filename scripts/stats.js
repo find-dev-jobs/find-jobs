@@ -41,7 +41,6 @@
 //      An account is a Google sign-in, which is a person; one can span browsers.
 
 const { execFileSync } = require("child_process");
-const { Pool } = require("../aws/lambda/node_modules/pg");
 
 const FUNCTION = "find-jobs-api";
 const REGION = "us-east-1";
@@ -93,12 +92,17 @@ async function query(sql, params = []) {
   return rows.map((r) => Object.fromEntries(Object.entries(r).map(([k, v]) => [k, typeof v === "string" && /^-?\d+$/.test(v) ? Number(v) : v])));
 }
 
+const CONTROL_ESCAPES = { "\n": "\\n", "\r": "\\r", "\t": "\\t" };
+const safeText = (value) =>
+  String(value == null ? "" : value).replace(/[\x00-\x1f\x7f-\x9f]/g, (ch) =>
+    CONTROL_ESCAPES[ch] || `\\x${ch.charCodeAt(0).toString(16).padStart(2, "0")}`
+  );
 const ts = (t) => (t ? new Date(t).toISOString().slice(0, 16).replace("T", " ") : "—");
 // Truncates one short of the column so a long value always keeps a trailing space:
 // a title cut to exactly the column width runs straight into the next one and the
 // two read as a single string.
 const pad = (s, n) => {
-  const v = String(s == null ? "—" : s);
+  const v = s == null ? "—" : safeText(s);
   return (v.length >= n ? v.slice(0, n - 2) + "…" : v).padEnd(n);
 };
 const num = (s, n) => String(s == null ? "—" : s).padStart(n);
@@ -330,6 +334,7 @@ async function payIntent() {
 }
 
 async function main() {
+  const { Pool } = require("../aws/lambda/node_modules/pg");
   pool = new Pool(connection());
   const o = await overview();
   const a = want("accounts") ? await accounts() : [];
@@ -373,7 +378,7 @@ async function main() {
     const rated = t.ups + t.downs;
     console.log(`\n\nRESUME MATCHING (Jev)\n`);
     const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
-    console.log(`${plural(t.runs, "Jev run", "Jev runs")} by ${plural(t.people, "person", "people")} since ${t.first_day || "—"} · ${t.pairs} resume-and-job pairs analysed`);
+    console.log(`${plural(t.runs, "Jev run", "Jev runs")} by ${plural(t.people, "person", "people")} since ${safeText(t.first_day || "—")} · ${t.pairs} resume-and-job pairs analysed`);
     console.log(`${t.jobs} different jobs · ${t.resumes} resumes · average score ${t.avg_score ?? "—"}/100`);
     console.log(`${t.limit_days} times someone used the whole daily allowance of ${dailyLimit} · ${t.unlocks} unlocked more with feedback`);
     console.log(`${rated} analyses rated: ${t.ups} 👍 · ${t.downs} 👎${rated ? ` (${Math.round((t.ups / rated) * 100)}% up)` : ""} · ${t.changed} changed their rating`);
@@ -395,7 +400,7 @@ async function main() {
 
     if (mt.days.length) {
       console.log(`\nRUNS PER DAY (UTC, latest ${mt.days.length})`);
-      mt.days.forEach((d) => console.log(`  ${d.day}  ${num(d.runs, 5)} runs  ${num(d.people, 3)} ${d.people === 1 ? "person" : "people"}  ${"▇".repeat(Math.min(60, d.runs))}`));
+      mt.days.forEach((d) => console.log(`  ${safeText(d.day)}  ${num(d.runs, 5)} runs  ${num(d.people, 3)} ${d.people === 1 ? "person" : "people"}  ${"▇".repeat(Math.min(60, d.runs))}`));
     }
     if (mt.bands.length) {
       console.log(`\nRATINGS BY THE SCORE THAT WAS RATED`);
@@ -403,12 +408,12 @@ async function main() {
     }
     if (mt.recent.length) {
       console.log(`\nLATEST RATINGS`);
-      mt.recent.forEach((r) => console.log(`  ${pad(ts(r.updated_at), 18)}${r.rating === "up" ? "👍" : "👎"} ${num(r.score, 3)}  ${pad(r.company || "", 22)}${r.title || r.job_id}`));
+      mt.recent.forEach((r) => console.log(`  ${pad(ts(r.updated_at), 18)}${r.rating === "up" ? "👍" : "👎"} ${num(r.score, 3)}  ${pad(r.company || "", 22)}${safeText(r.title || r.job_id)}`));
     }
     if (mt.unlockFeedback.length) {
       const avg = mt.unlockFeedback.reduce((n, f) => n + f.rating, 0) / mt.unlockFeedback.length;
       console.log(`\nFEEDBACK GIVEN TO UNLOCK MORE RUNS (${mt.unlockFeedback.length}, average ${avg.toFixed(1)}/5)`);
-      mt.unlockFeedback.forEach((f) => console.log(`  ${pad(ts(f.created_at), 18)}${f.rating}/5  ${pad(f.email, 30)}${String(f.message).replace(/\s+/g, " ").slice(0, 120)}`));
+      mt.unlockFeedback.forEach((f) => console.log(`  ${pad(ts(f.created_at), 18)}${f.rating}/5  ${pad(f.email, 30)}${safeText(f.message).replace(/\s+/g, " ").slice(0, 120)}`));
     }
   }
 
@@ -444,7 +449,7 @@ async function main() {
     const notes = (page, title) => {
       const rows = pay.feedback.filter((f) => f.page === page);
       console.log(`\n  ${title} (${rows.length}, newest first)`);
-      rows.forEach((f) => console.log(`  ${pad(ts(f.ts), 18)}${String(f.message).replace(/\s+/g, " ").slice(0, 160)}`));
+      rows.forEach((f) => console.log(`  ${pad(ts(f.ts), 18)}${safeText(f.message).replace(/\s+/g, " ").slice(0, 160)}`));
     };
     notes("feedback-gate", "FEEDBACK REQUEST, 10+ ROLES OPENED");
     notes("pay-intent", "FEEDBACK INSTEAD OF \$1");
@@ -479,13 +484,17 @@ async function main() {
   console.log("");
 }
 
-main()
-  .catch((err) => {
-    console.error(`\n${err.message}\n`);
-    if (/timeout|ETIMEDOUT|ECONNREFUSED|no pg_hba|not allowed/i.test(err.message)) {
-      console.error("The database only accepts allowlisted networks. Run this from one of them, or");
-      console.error("add this network's address to the database's security group first.\n");
-    }
-    process.exitCode = 1;
-  })
-  .finally(() => pool && pool.end());
+module.exports = { safeText, pad };
+
+if (require.main === module) {
+  main()
+    .catch((err) => {
+      console.error(`\n${err.message}\n`);
+      if (/timeout|ETIMEDOUT|ECONNREFUSED|no pg_hba|not allowed/i.test(err.message)) {
+        console.error("The database only accepts allowlisted networks. Run this from one of them, or");
+        console.error("add this network's address to the database's security group first.\n");
+      }
+      process.exitCode = 1;
+    })
+    .finally(() => pool && pool.end());
+}
