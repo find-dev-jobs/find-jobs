@@ -35,3 +35,41 @@ test("shards are stable three-digit hex and group by shard", () => {
   const grouped = groupByShard({ a: "1", b: "2" });
   assert.equal(grouped[shardOf("a")].a, "1");
 });
+
+test("drops deeply nested empty formatting without losing the surrounding text", () => {
+  const empty = "<strong>".repeat(10000) + "<br>" + "</strong>".repeat(10000);
+  const start = performance.now();
+  assert.equal(toDisplayHtml(`<p>Build ${empty}software</p>`), "<p>Build software</p>");
+  assert.ok(performance.now() - start < 1000, "cleaning 170 KB took over a second");
+});
+
+test("bounds description size and nesting even when there is little visible text", () => {
+  assert.equal(toDisplayHtml("<p>Start</p>" + "<br>".repeat(150000)), "");
+  const nested = (tag) => `<${tag}>`.repeat(200) + "text" + `</${tag}>`.repeat(200);
+  for (const tag of ["strong", "ul"]) {
+    const html = toDisplayHtml(nested(tag));
+    assert.ok(html.includes("text"));
+    assert.equal(html.split(`<${tag}>`).length - 1, 64);
+    assert.equal(html.split(`</${tag}>`).length - 1, 64);
+  }
+});
+
+test("trims breaks exposed by empty elements and preserves spaces inside links", () => {
+  const html = toDisplayHtml('<p><b> <i><br></i> </b> <br>A<br><br><br>B<i></i> <br></p><a href="https://example.org/"> link </a>');
+  assert.equal(html, '<p>A<br><br>B</p><p><a href="https://example.org/"> link </a></p>');
+});
+
+test("closing a flattened tag leaves the outer formatting in place", () => {
+  const open = "<b>".repeat(64);
+  const close = "</b>".repeat(64);
+  assert.equal(toDisplayHtml(open + "<b>one</b> two" + close), toDisplayHtml(open + "one two" + close));
+  const lists = "<ul>".repeat(64);
+  assert.equal(toDisplayHtml(lists + "<ul></ul><li>tail</li>"), toDisplayHtml(lists + "<li>tail</li>"));
+});
+
+test("flattened list items stay separate inside a deeply nested list", () => {
+  const lists = "<ul><li>".repeat(64);
+  const items = "<ul><li>one</li><li>two</li></ul>";
+  assert.equal(toDisplayHtml(lists + "before" + items + "after"),
+    toDisplayHtml(lists + "before<br>one<br>two<br>after"));
+});

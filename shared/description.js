@@ -26,6 +26,10 @@
   // Characters of text, not of markup. Long enough for any real posting; a cap so one
   // malformed board cannot ship a megabyte into a shard.
   const MAX_TEXT = 30000;
+  // Empty markup does not count toward MAX_TEXT. Bound the source before decoding
+  // entities and flatten excess list and inline formatting while keeping its text.
+  const MAX_INPUT = 512 * 1024;
+  const MAX_DEPTH = 64; // Applied separately to the list and inline stacks.
 
   /** FNV-1a, so Node and the browser get the same answer without a crypto library. */
   function shardOf(jobId) {
@@ -75,7 +79,7 @@
    */
   function toDisplayHtml(value) {
     let s = String(value || "");
-    if (!s.trim()) return "";
+    if (s.length > MAX_INPUT || !s.trim()) return "";
     // Greenhouse returns HTML whose markup is itself entity-encoded (&lt;p&gt;), so the
     // tags only become tags after one decode.
     if (/&lt;\/?[a-z]/i.test(s)) s = decodeEntities(s);
@@ -88,11 +92,17 @@
     let block = null;      // "p" | "h3" | "h4" while one is open, outside or inside an li
     let inline = [];       // open inline tags, in order, so a block close can close them
     const lists = [];      // [{ tag, liOpen }]
+    // Consume the matching close for a flattened tag without closing its parent.
+    let extraLists = 0;
+    let extraInline = 0;
     let textSoFar = 0;
     let liHasContent = false;
 
     const inLi = () => lists.length && lists[lists.length - 1].liOpen;
-    const closeInline = () => { while (inline.length) out += `</${inline.pop()}>`; };
+    const closeInline = () => {
+      extraInline = 0;
+      while (inline.length) out += `</${inline.pop()}>`;
+    };
     const closeBlock = () => {
       closeInline();
       if (block) out += `</${block}>`;
@@ -146,10 +156,12 @@
       }
       if (tag === "ul" || tag === "ol") {
         if (!closing) {
-          if (!inLi()) closeBlock();
-          else closeBlock(); // a nested list ends whatever line the li was on
+          if (lists.length >= MAX_DEPTH) { extraLists++; continue; }
+          closeBlock(); // a nested list ends whatever line the li was on
           out += `<${tag}>`;
           lists.push({ tag, liOpen: false });
+        } else if (extraLists) {
+          extraLists--;
         } else if (lists.length) {
           closeLi();
           out += `</${lists.pop().tag}>`;
@@ -157,6 +169,12 @@
         continue;
       }
       if (tag === "li") {
+        if (extraLists) {
+          closeInline();
+          if (inLi() && liHasContent) out += "<br>";
+          liHasContent = false;
+          continue;
+        }
         if (!closing) {
           if (!lists.length) { closeBlock(); out += "<ul>"; lists.push({ tag: "ul", liOpen: false }); }
           closeLi();
@@ -188,10 +206,12 @@
       if (INLINE[tag]) {
         const name = INLINE[tag];
         if (closing) {
+          if (extraInline) { extraInline--; continue; }
           const i = inline.lastIndexOf(name);
           if (i === -1) continue;
           while (inline.length > i) out += `</${inline.pop()}>`;
         } else {
+          if (inline.length >= MAX_DEPTH) { extraInline++; continue; }
           let open = name;
           if (name === "a") {
             const href = linkHref(attrs);
@@ -212,21 +232,33 @@
     return tidy(out);
   }
 
-  // Cleanup that is easier on the finished string than during the stream.
+  // The stream above emits balanced tags and escapes literal angle brackets.
+  // Remember each opening tag's position so an empty child can disappear before
+  // its parent closes, without rescanning the rest of the description.
   function tidy(html) {
-    let prev;
-    let s = html;
-    do {
-      prev = s;
-      s = s
-        .replace(/<(p|h3|h4|li|strong|em)>\s*(?:<br>\s*)*/g, "<$1>")       // leading space / breaks
-        .replace(/\s*(?:<br>\s*)*<\/(p|h3|h4|li|strong|em)>/g, "</$1>")    // trailing space / breaks
-        .replace(/<(strong|em)><\/\1>/g, "")
-        .replace(/<(p|h3|h4|li)><\/\1>/g, "")
-        .replace(/<(ul|ol)><\/\1>/g, "")
-        .replace(/(<br>\s*){3,}/g, "<br><br>");
-    } while (s !== prev);
-    return s.trim();
+    const parts = [];
+    const starts = [];
+    const padding = (token) => token === "<br>" || token.startsWith(" ");
+    for (const [token] of html.matchAll(/<[^>]+>| +|[^< ]+/g)) {
+      if (token.startsWith("<a ") || token === "</a>") {
+        parts.push(token); // Keep links and their inner spaces intact.
+        continue;
+      }
+      if (padding(token)) {
+        if (starts.at(-1) === parts.length - 1) continue;
+      } else if (token.startsWith("</")) {
+        const start = starts.pop();
+        while (parts.length > start + 1 && padding(parts.at(-1))) parts.pop();
+        if (parts.length === start + 1) {
+          parts.pop();
+          continue;
+        }
+      } else if (token.startsWith("<")) {
+        starts.push(parts.length);
+      }
+      parts.push(token);
+    }
+    return parts.join("").replace(/(<br>\s*){3,}/g, "<br><br>").trim();
   }
 
   // Plain text: blank lines are paragraphs, "•", "-" or "*" lines are list items.
