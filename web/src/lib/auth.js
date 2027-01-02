@@ -145,9 +145,11 @@ export async function signOut() {
 
 export const clearSignOutError = () => set({ signOutError: "" });
 
-/** Sign-in is asked for only once the visitor chooses to upload a resume. */
+/**
+ * Sign-in is asked for only once the visitor chooses to upload a resume. The account can
+ * still be set here: its session may have ended, for one after a sign-out that failed.
+ */
 export function requestResumeSignIn() {
-  if (state.account) return;
   set({ signInOpen: true, error: "" });
 }
 export const closeResumeSignIn = () => set({ signInOpen: false, error: "" });

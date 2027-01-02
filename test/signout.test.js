@@ -94,7 +94,7 @@ test("web/src/lib/auth.js signOut keeps account on failure and signs out after r
     .replace(/export\s+async\s+function\s+/g, "async function ")
     .replace(/export\s+function\s+/g, "function ")
     .replace(/export\s+const\s+/g, "const ")
-    + "\nmodule.exports = { signOut, currentAccount, clearSignOutError, getState: () => state, signedIn };\n";
+    + "\nmodule.exports = { signOut, requestResumeSignIn, currentAccount, clearSignOutError, getState: () => state, signedIn };\n";
 
   const nextResponses = [];
   const sandbox = {
@@ -134,6 +134,11 @@ test("web/src/lib/auth.js signOut keeps account on failure and signs out after r
   assert.deepEqual(auth.currentAccount(), acct);
   assert.equal(auth.getState().signingOut, false);
   assert.match(auth.getState().signOutError, /Could not sign out/);
+
+  // The cookie is gone by now, so a resume upload must still be able to ask for sign-in
+  auth.requestResumeSignIn();
+  assert.equal(auth.getState().signInOpen, true);
+  assert.deepEqual(auth.currentAccount(), acct);
 
   // 2) Retry succeeds -> account cleared and error cleared
   nextResponses.push({ status: 200, body: { ok: true } });
