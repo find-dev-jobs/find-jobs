@@ -84,13 +84,38 @@ test("flattened list items stay separate inside a deeply nested list", () => {
     toDisplayHtml(lists + "before<br>one<br>two<br>after"));
 });
 
+function checkNestedList(items, expected) {
+  const before = "<ul><li>".repeat(64) + "before";
+  const after = "after" + "</li></ul>".repeat(64);
+  assert.equal(toDisplayHtml(before + items + after), before + expected + after);
+}
+
 test("closing a flattened list ends its last item even without a closing li", () => {
-  const open = "<ul><li>".repeat(64);
-  const close = "</li></ul>".repeat(64);
-  const clean = (items) => toDisplayHtml(open + "before" + items + "after" + close);
-  assert.equal(clean("<ul><li>one<li>two</ul>"), clean("<br>one<br>two<br>"));
-  assert.equal(clean("<ol><li>one<li><em>two</ol>"), clean("<br>one<br><em>two</em><br>"));
-  assert.equal(clean("<ul></ul>"), clean(""));
+  checkNestedList("<ul><li>one<li>two</ul>", "<br>one<br>two<br>");
+  checkNestedList("<ol><li>one<li><em>two</ol>", "<br>one<br><em>two</em><br>");
+});
+
+test("a loose heading ends before flattened list items", () => {
+  const open = "<ul>".repeat(64);
+  const close = "</ul>".repeat(64);
+  const html = "<h3>Benefits<ul><li>Health</li><li>Dental</li></ul>After";
+  assert.equal(toDisplayHtml(open + html + close),
+    open + "<h4>Benefits</h4><li>Health<br>Dental<br>After</li>" + close);
+});
+
+test("loose text in a flattened list is an implicit item", () => {
+  checkNestedList("<ul>one</ul>", "<br>one<br>");
+  checkNestedList("<ol><b>one</b><ul>two</ul>three</ol>", "<br><strong>one</strong><br>two<br>three<br>");
+  checkNestedList("<ul><p>one</p></ul>", "<br>one<br>");
+});
+
+test("empty flattened lists add no separators", () => {
+  checkNestedList("<ul></ul>", "");
+  checkNestedList("<ul><ol></ol></ul>", "");
+  checkNestedList("<ol> <li><br></li> </ol>", "");
+  checkNestedList("<ul><li><em></em></li></ul>", "");
+  checkNestedList("<ul>one</ul><ol><li><br></li></ol>", "<br>one<br>");
+  checkNestedList("<ul><li><br></li><li>one</li></ul>", "<br>one<br>");
 });
 
 test("an unclosed flattened tag does not extend a link past its closing tag", () => {

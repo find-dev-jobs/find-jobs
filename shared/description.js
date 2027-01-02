@@ -94,12 +94,14 @@
     const lists = [];      // [{ tag, liOpen }]
     // Consume the matching close for a flattened tag without closing its parent.
     let extraLists = 0;
-    let flatItemDepth = 0;
+    let pendingBreak = null;
     const extraInline = new Map();
     let textSoFar = 0;
     let liHasContent = false;
 
     const inLi = () => lists.length && lists[lists.length - 1].liOpen;
+    // Flattened items have no opening <li> for tidy to trim leading padding against.
+    const keepPadding = () => block || (inLi() && (!extraLists || liHasContent));
     const closeInline = (depth = 0) => {
       extraInline.clear(); // Closing a retained tag also ends its flattened children.
       while (inline.length > depth) out += `</${inline.pop()}>`;
@@ -124,7 +126,7 @@
       block = "p";
     };
     const endFlatItem = () => {
-      closeInline();
+      closeBlock();
       if (inLi() && liHasContent) out += "<br>";
       liHasContent = false;
     };
@@ -145,34 +147,48 @@
         const t = decodeEntities(text ?? stray).replace(/\s+/g, " ");
         if (!t.trim()) {
           // Whitespace only matters between two pieces of inline text.
-          if (block || inLi()) out += " ";
+          if (keepPadding()) out += " ";
           continue;
         }
         ensureBlock();
         out += escapeText(t);
         textSoFar += t.length;
-        if (inLi()) liHasContent = true;
+        if (inLi()) {
+          liHasContent = true;
+          pendingBreak = null;
+        }
         continue;
       }
       const tag = rawTag.toLowerCase();
 
       if (tag === "br") {
-        if (block || inLi()) out += "<br>";
+        if (keepPadding()) out += "<br>";
         continue;
       }
       if (tag === "ul" || tag === "ol") {
         if (!closing) {
-          if (lists.length >= MAX_DEPTH) { extraLists++; continue; }
           closeBlock(); // a nested list ends whatever line the li was on
+          if (lists.length >= MAX_DEPTH) {
+            // Loose text counts as an item too. Put its break before any inline
+            // tags, but undo it if the whole nested list turns out to be empty.
+            if (inLi() && liHasContent) {
+              pendingBreak = { depth: extraLists, out };
+              out += "<br>";
+              liHasContent = false;
+            }
+            extraLists++;
+            continue;
+          }
           out += `<${tag}>`;
           lists.push({ tag, liOpen: false });
         } else if (extraLists) {
-          // An item can omit </li>. An empty nested list has no item to end.
-          if (flatItemDepth === extraLists) {
-            endFlatItem();
-            flatItemDepth--;
-          }
+          endFlatItem(); // An item can omit </li>.
           extraLists--;
+          if (pendingBreak?.depth === extraLists) {
+            out = pendingBreak.out;
+            pendingBreak = null;
+            liHasContent = true;
+          }
         } else if (lists.length) {
           closeListContent();
           out += `</${lists.pop().tag}>`;
@@ -182,7 +198,6 @@
       if (tag === "li") {
         if (extraLists) {
           endFlatItem();
-          flatItemDepth = extraLists;
           continue;
         }
         if (!closing) {
