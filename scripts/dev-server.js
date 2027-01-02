@@ -90,6 +90,13 @@ function serveStatic(req, res) {
     res.writeHead(400).end("Bad request");
     return;
   }
+  // An investor's page for search engines exists only in the full build (scripts/landing.js):
+  // here it is the plain investor page.
+  const firm = /^\/([a-z0-9-]+)-portfolio-jobs$/.exec(urlPath);
+  if (firm) {
+    res.writeHead(302, { location: `/firm.html?id=${firm[1]}` }).end();
+    return;
+  }
   const full = path.join(SITE, urlPath === "/" ? "index.html" : urlPath);
   if (!full.startsWith(SITE + path.sep)) {
     res.writeHead(404, { "content-type": "text/plain" }).end("Not found");

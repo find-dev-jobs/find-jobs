@@ -51,14 +51,14 @@ function JobsBadge({ firm, r }) {
   if (r.count === 0) return <Badge variant="outline" className="text-muted-foreground tabular">0 roles</Badge>;
   return (
     <Badge asChild variant="secondary" className="h-6 px-2.5 tabular">
-      <a href={`firm.html?id=${encodeURIComponent(firm.id)}`}>{r.count.toLocaleString()} roles<ArrowRight data-icon="inline-end" aria-hidden="true" /></a>
+      <a href={`${encodeURIComponent(firm.id)}-portfolio-jobs`}>{r.count.toLocaleString()} roles<ArrowRight data-icon="inline-end" aria-hidden="true" /></a>
     </Badge>
   );
 }
 
 function FirmCard({ firm, r }) {
   const openable = !!r && r.status === "ok" && r.count > 0;
-  const href = openable ? `firm.html?id=${encodeURIComponent(firm.id)}` : null;
+  const href = openable ? `${encodeURIComponent(firm.id)}-portfolio-jobs` : null;
   // Whole-card navigation; real links inside the card keep their own behaviour.
   const go = (e) => { if (href && !e.target.closest("a")) location.href = href; };
   const onKey = (e) => {

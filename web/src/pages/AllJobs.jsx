@@ -20,6 +20,10 @@ import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/
 import { CONTAINER } from "../lib/layout.js";
 import { loadJobs } from "../lib/jobs.js";
 
+// A city's or a company's page for search engines (scripts/landing.js) names itself here,
+// so the heading a crawler reads after the app starts still says which page it is.
+const HEADING = document.querySelector('meta[name="page-heading"]')?.content || "Engineering jobs at VC-backed companies in the United States";
+
 // The page's footer blocks: a heading and a paragraph each (SiteFooter adds the rest).
 const FOOT_H = "mb-2 text-sm font-medium text-foreground";
 const FOOT_P = "leading-6";
@@ -80,7 +84,7 @@ export default function AllJobs() {
   return (
     <>
       <SiteHeader active="jobs" country="US" />
-      <h1 id="content" tabIndex={-1} className="sr-only">Engineering jobs at VC-backed companies in the United States</h1>
+      <h1 id="content" tabIndex={-1} className="sr-only">{HEADING}</h1>
       {empty ? (
         <div className={`${CONTAINER} pt-4`}>
           {intro}
