@@ -1,6 +1,6 @@
 // The site header: one sticky row on every page.
 //
-// <SiteHeader active="jobs" | "investors" | "about" | null  country="US" | "IN" | null  account={true} />
+// <SiteHeader active="jobs" | "about" | null  country="US" | "IN" | null  account={true} />
 //   active:  which nav item is the current page (marked aria-current="page").
 //   country: the country whose list this page shows (the jobs pages), or null on pages
 //            that are not a country's list; the switcher then shows the remembered
@@ -10,10 +10,10 @@
 //            (lib/auth.js), so a page that must not ask passes account={false}.
 //
 // Left: the logo (to the visitor's country list), the country switcher, and Jobs /
-// Investors / About. Right: Star on GitHub (from sm up; a phone's row has no room for
-// it, and the footer carries it there), Feedback, the theme toggle and the account. The
+// About (the investor directory is linked from the footer). Right: Star on GitHub (from
+// sm up; a phone's row has no room for it, and the footer carries it there), Feedback, the theme toggle and the account. The
 // live click count is on About only. Under md the
-// three links fold into a menu at the right end and the switcher shortens to "US";
+// two links fold into a menu at the right end and the switcher shortens to "US";
 // below 380 px the logo drops its wordmark, so the row never scrolls the page sideways.
 import { MenuIcon } from "lucide-react";
 import LogoMark from "./LogoMark.jsx";
@@ -42,7 +42,6 @@ export default function SiteHeader({ active = null, country = null, account = tr
   const jobs = listHref(country);
   const nav = [
     { key: "jobs", href: jobs, label: "Jobs" },
-    { key: "investors", href: "firms.html", label: "Investors" },
     { key: "about", href: "about.html", label: "About" },
   ];
   const current = (key) => (key === active ? "page" : undefined);

@@ -21,8 +21,8 @@ import { adoptName, visitorId } from "./visitor.js";
 const API = "api";
 const GSI = "https://accounts.google.com/gsi/client";
 
-// { ready, enabled, account, signInOpen, error }
-let state = { ready: false, enabled: false, account: null, signInOpen: false, error: "" };
+// { ready, enabled, account, signInOpen, error, signingOut, signOutError }
+let state = { ready: false, enabled: false, account: null, signInOpen: false, error: "", signingOut: false, signOutError: "" };
 const listeners = new Set();
 const accountListeners = new Set();
 function set(patch) {
@@ -44,11 +44,11 @@ export function useAuth() {
 }
 export const currentAccount = () => state.account;
 
-export async function call(path, init) {
+export async function call(path, init, fallbackError = "Sign-in is unavailable right now.") {
   const res = await fetch(API + path, { cache: "no-store", ...init });
   let data = null;
   try { data = await res.json(); } catch { /* handled below */ }
-  if (!res.ok) throw Object.assign(new Error((data && data.error) || "Sign-in is unavailable right now."), { status: res.status });
+  if (!res.ok) throw Object.assign(new Error((data && data.error) || fallbackError), { status: res.status });
   return data;
 }
 export const json = (method, body) => ({ method, headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
@@ -104,19 +104,27 @@ export async function renderGoogleButton(el, options) {
 // question ("who am I?", "what does this account hold?") is dropped, not applied.
 let turn = 0;
 
+// Sign-in and sign-out requests take turns, so the page ends in the same state as the
+// session. Across tabs too, as they share its cookie: a slow sign-out's answer must not
+// arrive after a newer sign-in's and take its cookie away. `signal` gives up a turn that
+// has not come yet, so it never runs later.
+let lastRequest = Promise.resolve();
+const inTurn = (request, signal) => (typeof navigator !== "undefined" && navigator.locks
+  ? navigator.locks.request("find-jobs-session", signal ? { signal } : {}, request)
+  : (lastRequest = lastRequest.then(request, request)));
+
 let signingIn = false;
 async function onCredential(credential) {
   if (signingIn) return;
   signingIn = true;
+  return inTurn(() => sendCredential(credential));
+}
+async function sendCredential(credential) {
   try {
     // Only what was made while signed out goes along. Records still marked as an
     // account's are already on that account, and this may be somebody else.
     const local = recordsOwner() ? {} : { seen: seenStore.all(), filters: presets.all(), saved: savedItems() };
-    const r = await oneAtATime(async () => {
-      const answer = await call("/auth/google", json("POST", { credential, visitor: visitorId(), ...local }));
-      signingOut.set(false);
-      return answer;
-    });
+    const r = await call("/auth/google", json("POST", { credential, visitor: visitorId(), ...local }));
     turn++;
     claimRecords(r.account.id);
     applySync(r.sync);
@@ -131,51 +139,53 @@ async function onCredential(credential) {
 
 function signedIn(account) {
   if (account && account.name) adoptName(account.name);
-  set({ account, signInOpen: account ? false : state.signInOpen, error: "" });
+  set({ account, signInOpen: account ? false : state.signInOpen, error: "", signingOut: signingOutInFlight, signOutError: "" });
 }
 
-// Only the server can end a session (the page cannot touch its cookie), so a sign-out it
-// has not confirmed is remembered, and finished by the next page load. Until then the
-// browser counts as signed out.
-const SIGNING_OUT = "find-jobs-signing-out";
-const signingOut = {
-  get() { try { return localStorage.getItem(SIGNING_OUT) === "1"; } catch { return false; } },
-  set(on) { try { if (on) localStorage.setItem(SIGNING_OUT, "1"); else localStorage.removeItem(SIGNING_OUT); } catch { /* this visit only */ } },
-};
-const END_SESSION_WAIT = 10000;
-async function endSession() {
-  signingOut.set(true);
-  const signal = AbortSignal.timeout(END_SESSION_WAIT); // for its turn and the request together
-  await oneAtATime(async () => {
-    if (!signingOut.get() && !state.account) return; // somebody signed in while this waited
-    await call("/auth/logout", { ...json("POST", {}), signal });
-    signingOut.set(false);
-  }, signal);
-}
-// Across tabs, as they share the cookie: a slow logout's answer must not arrive after a
-// newer sign-in's and take its cookie away.
-// `signal` gives up a turn that has not come yet, so it never runs later.
-const oneAtATime = (fn, signal) => (navigator.locks ? navigator.locks.request("find-jobs-session", signal ? { signal } : {}, fn) : fn());
+const SIGN_OUT_FAILED = "Could not sign out right now. Please try again.";
+const SIGN_OUT_WAIT = 10000; // for its turn and the request together
+const UPLOAD_WAIT = 3000;
+let signingOutInFlight = false;
 
-const SIGN_OUT_WAIT = 3000;
+/** Resolves true once the server has ended the session; otherwise the account stays. */
 export async function signOut() {
-  turn++;
+  if (signingOutInFlight) return false;
+  signingOutInFlight = true;
+  set({ signingOut: true, signOutError: "" });
+  const signal = AbortSignal.timeout(SIGN_OUT_WAIT);
+  try {
+    await inTurn(() => sendSignOut(signal), signal);
+    return true;
+  } catch (err) {
+    // Without a status the request itself failed, and the message is the browser's own.
+    set({ signingOut: false, signOutError: (err && err.status && err.message) || SIGN_OUT_FAILED });
+    return false;
+  } finally {
+    signingOutInFlight = false;
+  }
+}
+async function sendSignOut(signal) {
   // A job saved a moment ago may not have reached the account yet, and is about to be
-  // cleared. Only so long, though: on a shared computer signing out must always work.
-  await Promise.race([sendPending(), new Promise((resolve) => setTimeout(resolve, SIGN_OUT_WAIT))]);
-  let ended = false;
-  try { await endSession(); ended = true; } catch { /* the next page load tries again */ }
+  // cleared. Only so long, though: a stuck upload must not stop anyone signing out.
+  let timer;
+  await Promise.race([sendPending(), new Promise((resolve) => { timer = setTimeout(resolve, UPLOAD_WAIT); })]);
+  clearTimeout(timer);
+  await call("/auth/logout", { ...json("POST", {}), signal }, SIGN_OUT_FAILED);
+  turn++;
   cancelPending();
   clearRecords();
-  if (!ended) signingOut.set(true); // again, now there is room if storage was full
   setRecordsOwner(null);
-  try { if (window.google && window.google.accounts) window.google.accounts.id.disableAutoSelect(); } catch { /* fine */ }
-  set({ account: null });
+  try { if (typeof window !== "undefined" && window.google && window.google.accounts) window.google.accounts.id.disableAutoSelect(); } catch { /* fine */ }
+  set({ account: null, signingOut: false, signOutError: "" });
 }
 
-/** Sign-in is asked for only once the visitor chooses to upload a resume. */
+export const clearSignOutError = () => set({ signOutError: "" });
+
+/**
+ * Sign-in is asked for only once the visitor chooses to upload a resume. The account can
+ * still be set here: its session may have ended, for one after a sign-out that failed.
+ */
 export function requestResumeSignIn() {
-  if (state.account) return;
   set({ signInOpen: true, error: "" });
 }
 export const closeResumeSignIn = () => set({ signInOpen: false, error: "" });
@@ -308,8 +318,7 @@ async function loadAccount() {
   let account = null, answered = false;
   try {
     clientId = (await call("/auth/config")).clientId;
-    if (signingOut.get()) await endSession().catch(() => {});
-    account = signingOut.get() ? null : (await call("/auth/me")).account;
+    account = (await call("/auth/me")).account;
     answered = true;
   } catch {
     // A static host has no /api/auth: sign-in is simply not offered.

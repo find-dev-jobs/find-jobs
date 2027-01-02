@@ -54,7 +54,8 @@ Good to know:
 - Without a `TYPESAFE_API_KEY` in `.env`, the scraper can't sort jobs, so a few
   non-software jobs stay in the list, and the resume check is off. Everything else works.
 - Sign-in and the resume check also need a local Postgres database (`findjobs_dev`)
-  and a `GOOGLE_CLIENT_ID`. You can skip them.
+  and a `GOOGLE_CLIENT_ID`. You can skip them. Other tools that use a local database,
+  such as `scripts/stats.js`, need `PGSSL=off`.
 - `node scripts/dev-server.js` on its own shows the last built site at
   <http://localhost:4173>.
 

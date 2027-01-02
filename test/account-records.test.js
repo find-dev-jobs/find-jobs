@@ -322,24 +322,22 @@ test("with storage full, an account's records still never pass for a visitor's",
   assert.deepEqual(onServer(b.of("B")), all());
 });
 
-test("signing out offline is finished by the next page load", async () => {
+test("a sign-out the server did not confirm keeps the account and its records, to try again", async () => {
   const b = browser();
-  const first = await b.open();
-  await first.signIn("A");
-  first.use("jobA1");
-  await wait(1700); // on the account
+  const page = await b.open();
+  await page.signIn("A");
+  page.use("jobA1");
   b.fail("/auth/logout", true);
-  await first.auth.signOut();
+  assert.equal(await page.auth.signOut(), false);
+  assert.equal(page.auth.currentAccount().id, "A");
+  assert.deepEqual(page.records(), all("jobA1"));
+  assert.equal(b.data["find-jobs-records-owner"], "A");
 
-  const still = await b.open(); // the server still cannot be told
-  assert.equal(still.auth.currentAccount(), null);
-  assert.deepEqual(still.records(), all());
   b.fail("/auth/logout", false);
-  const next = await b.open();
-  assert.equal(next.auth.currentAccount(), null);
-  assert.ok(b.calls.at(-1).route === "/auth/me" && b.calls.at(-1).session === null, "the session is over");
-  await next.signIn("A");
-  assert.equal((await b.open()).auth.currentAccount().id, "A", "signing in again sticks");
+  assert.equal(await page.auth.signOut(), true);
+  assert.deepEqual(page.records(), all());
+  await page.signIn("B");
+  assert.deepEqual(onServer(b.of("B")), all());
 });
 
 test("with storage full, records the account has no copy of still reach it", async () => {
@@ -370,19 +368,17 @@ test("a session that ends between /auth/me and /sync leaves the page signed out"
   assert.equal(b.data["find-jobs-records-owner"], undefined);
 });
 
-test("signing out offline with storage full is still finished later", async () => {
+test("after a failed sign-out that did end the session, B signs in with none of A's records", async () => {
   const b = browser();
-  const first = await b.open();
-  await first.signIn("A");
-  first.use("jobA1");
-  await wait(1700);
-  b.fillStorage();
+  const page = await b.open();
+  await page.signIn("A");
+  page.use("jobA1");
   b.fail("/auth/logout", true);
-  await first.auth.signOut();
-  b.fail("/auth/logout", false);
-  const next = await b.open();
-  assert.equal(next.auth.currentAccount(), null);
-  assert.deepEqual(next.records(), all());
+  await page.auth.signOut();
+  b.endSession(); // the server clears the cookie even when it answers with an error
+  await page.signIn("B");
+  assert.deepEqual(page.records(), all());
+  assert.deepEqual(onServer(b.of("B")), all());
 });
 
 // One lock for every tab, as the browser's own; a signal gives up a turn not yet begun.
@@ -402,40 +398,40 @@ async function withLocks(run) {
   }
 }
 
-test("a sign-in waits for another tab's late logout", () => withLocks(async () => {
+test("a sign-in waits for another tab's slow sign-out", () => withLocks(async () => {
   const b = browser();
   const first = await b.open();
   await first.signIn("A");
-  b.fail("/auth/logout", true);
-  await first.auth.signOut();
-  b.fail("/auth/logout", false);
+  const other = await b.open();
   const release = b.hold("/auth/logout");
-  await b.open({ wait: false }); // the other tab, finishing the sign-out
+  const out = other.auth.signOut();
   await wait(20);
   const signedIn = first.signIn("B");
   await wait(20);
   assert.ok(!b.calls.some((c) => c.body?.credential === "B"), "held back");
   release();
+  await out;
   await signedIn;
   assert.equal((await b.open()).auth.currentAccount().id, "B");
 }));
 
-test("a sign-in stuck in another tab does not stop anyone signing out", () => withLocks(async () => {
+test("signing out behind a sign-in stuck in another tab gives up, and never runs later", () => withLocks(async () => {
   const b = browser();
-  const page = await b.open();
-  await page.signIn("A");
+  const first = await b.open();
+  await first.signIn("A");
+  const other = await b.open();
   const stuck = b.hold("/auth/google");
-  page.signIn("B"); // stands in for the other tab, holding the lock
+  const signedIn = first.signIn("B");
   await wait(20);
   const timeout = AbortSignal.timeout;
   AbortSignal.timeout = () => timeout.call(AbortSignal, 50); // not the full ten seconds
-  try { await page.auth.signOut(); } finally { AbortSignal.timeout = timeout; }
-  assert.equal(page.auth.currentAccount(), null);
-  assert.deepEqual(page.records(), all());
+  // That timer alone does not keep Node running, so wait alongside it.
+  try { assert.deepEqual(await Promise.all([other.auth.signOut(), wait(100)]), [false, undefined]); } finally { AbortSignal.timeout = timeout; }
   stuck();
+  await signedIn;
   await wait(20);
-  assert.ok(!b.calls.some((c) => c.route === "/auth/logout"), "the abandoned sign-out never runs later");
-  assert.equal(page.auth.currentAccount().id, "B");
+  assert.ok(!b.calls.some((c) => c.route === "/auth/logout"));
+  assert.equal(first.auth.currentAccount().id, "B");
 }));
 
 test("a late answer for A does not clear B's records, signed in from another tab", async () => {
