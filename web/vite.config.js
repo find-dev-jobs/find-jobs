@@ -29,8 +29,23 @@ const movedIn = {
   },
 };
 
+// An investor's page for search engines (/<id>-portfolio-jobs) is written only by the
+// full build (scripts/landing.js). In `npm run dev` it is the plain investor page.
+const firmPages = {
+  name: "firm-pages",
+  configureServer(server) {
+    server.middlewares.use((req, res, next) => {
+      const m = /^\/([a-z0-9-]+)-portfolio-jobs(?:\?|$)/.exec(req.url || "");
+      if (!m) return next();
+      res.statusCode = 302;
+      res.setHeader("location", `/firm.html?id=${m[1]}`);
+      res.end();
+    });
+  },
+};
+
 export default defineConfig({
-  plugins: [movedIn, react(), tailwindcss()],
+  plugins: [movedIn, firmPages, react(), tailwindcss()],
   // "@/…" is src/, as shadcn's components import it (components.json, jsconfig.json).
   resolve: { alias: { "@": fileURLToPath(new URL("./src", import.meta.url)) } },
   // Relative: Pages and S3 serve the site from the root, but nothing here assumes it.

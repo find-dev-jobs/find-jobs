@@ -14,12 +14,16 @@
 //   dist/api/firm/<id>.json      (one per firm, including the unscrapeable ones)
 //   dist/api/desc/<shard>.json   (job descriptions, a few per file; see shared/description.js)
 //
+// And for search engines, a page per city, company and investor (scripts/landing.js),
+// with a sitemap.xml that lists them all.
+//
 const fs = require("fs");
 const fsp = require("fs/promises");
 const path = require("path");
 const { BOARDS } = require("../scraper/boards");
 const { resultsPayload, allJobsPayload, firmPayload } = require("../scraper/pipeline");
 const { groupByShard } = require("../shared/description");
+const { unpack, landingPages, renderLanding, sitemapXml } = require("./landing");
 
 const ROOT = path.join(__dirname, "..");
 const DIST = path.join(ROOT, "dist");
@@ -112,6 +116,21 @@ async function main() {
     console.warn("No data/descriptions.json — the description pane will have no text. Run `node scraper/scrape.js`.");
   }
   console.log(`descriptions: ${shardCount} shard files, ${(descBytes / 1048576).toFixed(2)} MB uncompressed`);
+
+  // --- pages for search engines ---
+  // Node requires the ES module directly (Node 22.12+): the investor list the pages use.
+  const { VC_FIRMS } = require("../web/src/data.js");
+  const shells = {};
+  for (const name of ["index.html", "firm.html"]) shells[name] = await fsp.readFile(path.join(PAGES_DIR, name), "utf8");
+  const landing = landingPages({
+    jobs: unpack(allJobsPayload(data)),
+    firms: VC_FIRMS,
+    firmJobs: (id) => { const p = BOARDS[id] && firmPayload(data, id); return p ? p.jobs : null; },
+  });
+  for (const page of landing) await fsp.writeFile(path.join(DIST, page.path + ".html"), renderLanding(shells[page.shell], page));
+  await fsp.writeFile(path.join(DIST, "sitemap.xml"), sitemapXml(landing, data.scrapedAt));
+  const kinds = landing.reduce((m, p) => ((m[p.kind] = (m[p.kind] || 0) + 1), m), {});
+  console.log(`search pages: ${kinds.city || 0} cities, ${kinds.company || 0} companies, ${kinds.firm || 0} investors; sitemap lists ${landing.filter((p) => !p.noindex).length + 4} URLs`);
 
   const jobs = allJobsPayload(data).jobs.length;
   const india = allJobsPayload(data, null, "IN").jobs.length;

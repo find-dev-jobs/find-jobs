@@ -1,7 +1,7 @@
 // Runs in front of every Cloudflare Pages request (dist/_worker.js; _routes.json in
 // scripts/build.js says which paths reach it).
 //
-// Two jobs:
+// Three jobs:
 //
 // 1. Same-origin API forwarding keeps the account cookie first party. Description
 //    shards and every other static route remain with Pages' asset server.
@@ -16,6 +16,8 @@
 //    behind. The new site takes it in before anything else runs (web/src/moved-in.js)
 //    and welcomes them back (components/WelcomeBack.jsx). The fragment never reaches a
 //    server.
+//
+// 3. Old investor links, firm.html?id=…, go to that investor's own page (firmPage).
 const API_ORIGIN = 'https://v7ogkcujy5bcq6hhyygjrs6v5y0xygut.lambda-url.us-east-1.on.aws';
 const API_ROUTE = /^\/api\/(auth|sync|resumes|match|company-suggestions)(\/|$)/;
 
@@ -32,6 +34,19 @@ const NOT_A_PERSON = /bot|crawl|spider|slurp|preview|facebookexternalhit|embedly
 // grow past it, and is trimmed to its newest entries to fit.
 export const MAX_FRAGMENT = 64000;
 
+// firm.html?id=… (and /firm?id=…) moved to the investor's own page, /<id>-portfolio-jobs
+// (scripts/landing.js), which search engines can index one by one. Any other query
+// the link carried comes along.
+export function firmPage(url) {
+  if (url.pathname !== '/firm' && url.pathname !== '/firm.html') return null;
+  const id = url.searchParams.get('id') || '';
+  if (!/^[a-z0-9-]+$/.test(id)) return null;
+  const rest = new URLSearchParams(url.search);
+  rest.delete('id');
+  const qs = rest.toString();
+  return `${url.origin}/${id}-portfolio-jobs${qs ? '?' + qs : ''}${url.hash}`;
+}
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
@@ -39,6 +54,8 @@ export default {
     // there, with the cookie it has.
     if (API_ROUTE.test(url.pathname)) return forward(request, url);
     if (REDIRECT_HOSTS.has(url.hostname)) return moved(request, url);
+    const firm = firmPage(url);
+    if (firm) return Response.redirect(firm, 301);
     return env.ASSETS.fetch(request);
   },
 };
