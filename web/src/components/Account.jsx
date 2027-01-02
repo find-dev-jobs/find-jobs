@@ -107,7 +107,7 @@ export function AccountSlot() {
             Your resumes, scores, saved jobs, opened jobs and saved filters are kept on this account.
           </p>
           {signOutError ? (
-            <Alert variant="destructive" className="account-signout-error mx-2 mb-2 px-2.5 py-2" role="alert">
+            <Alert variant="destructive" className="account-signout-error mx-2 mb-2 w-auto px-2.5 py-2" role="alert">
               <AlertDescription className="text-xs leading-snug">{signOutError}</AlertDescription>
             </Alert>
           ) : null}
