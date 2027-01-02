@@ -112,8 +112,7 @@ test("saved jobs, filters, history and settings arrive, and the welcome is set",
   assert.match(went, /^https:\/\/find-dev-jobs\.org\/firms\.html\?tier=ai#moved=[A-Za-z0-9_-]+$/);
   const { local, address } = arrive(went);
   for (const k of Object.keys(old)) assert.equal(local[k], old[k], k);
-  assert.deepEqual(JSON.parse(local["find-jobs-moved"]), { state: "show", keys: Object.keys(old),
-    accountImport: { saved: ["j1"], filters: ["f1"], approved: null } });
+  assert.deepEqual(JSON.parse(local["find-jobs-moved"]), { state: "show", keys: Object.keys(old) });
   assert.equal(address, "/firms.html?tier=ai", "and the fragment is off the address bar");
 });
 
@@ -186,4 +185,27 @@ test("the receiver ignores a fragment larger than the sender's budget", () => {
   const { local, address } = arrive("https://find-dev-jobs.org/#moved=" + "a".repeat(64001) + "&content");
   assert.deepEqual(local, {});
   assert.equal(address, "/#content");
+});
+
+
+test("ordinary carried preferences are kept, but account-linked identifiers are not copied from the fragment", async () => {
+  const old = { "vc-directory-visitor": JSON.stringify({ id: "old-visitor", name: null, asked: false }),
+    "find-jobs-active-resume": "old-reference", "find-jobs-upload-files": "1",
+    "find-jobs-moved": JSON.stringify({ state: "done" }),
+    "vc-directory-theme": "dark", "vc-directory-country": "IN",
+  };
+  const target = { "vc-directory-visitor": JSON.stringify({ id: "new-visitor", name: null, asked: false }) };
+  const { local } = arrive(await leave(old), target);
+  assert.equal(local["vc-directory-visitor"], target["vc-directory-visitor"]);
+  assert.equal(local["find-jobs-active-resume"], undefined);
+  assert.equal(local["find-jobs-upload-files"], undefined);
+  assert.deepEqual(JSON.parse(local["find-jobs-moved"]), { state: "show", keys: ["vc-directory-theme", "vc-directory-country"] });
+  assert.equal(arrive(await leave(old)).local["vc-directory-visitor"], undefined);
+});
+
+test("a normal moved preset with a large selection keeps all values that fit the move envelope", async () => {
+  const item = preset("many");
+  item.filters.selected.company = Array.from({ length: 150 }, (_, i) => "Company " + i);
+  const { local } = arrive(await leave({ "vc-directory-filters": JSON.stringify([item]) }));
+  assert.deepEqual(JSON.parse(local["vc-directory-filters"]), [item]);
 });

@@ -29,38 +29,21 @@ function receiveMove(validate, max) {
     for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
     var data = JSON.parse(new TextDecoder().decode(bytes));
     if (!data || typeof data !== "object" || Array.isArray(data)) return;
-    var accepted = {};
+    var keys = [];
     for (var k of Object.keys(data)) {
-      if (localStorage.getItem(k) != null) continue;
-      var value = validate.storageValue(k, data[k]);
-      if (value !== null) accepted[k] = value;
+      try {
+        // Preserve the new address's existing preference, including a value
+        // another tab may already have written.
+        if (localStorage.getItem(k) != null) continue;
+        var value = validate.storageValue(k, data[k]);
+        if (value === null) continue;
+        localStorage.setItem(k, value);
+        if (localStorage.getItem(k) === value) keys.push(k);
+      } catch (e) { /* a blocked or full store must not prevent the move */ }
     }
-    var keys = Object.keys(accepted);
-    if (!keys.length) return;
     var WELCOME = "find-jobs-moved";
-    var previous = null;
-    try { previous = JSON.parse(localStorage.getItem(WELCOME)); } catch (e) {}
-    var pending = previous?.accountImport;
-    var list = v => Array.isArray(v) ? v : [];
-    var saved = accepted["find-jobs-saved"], filters = accepted["vc-directory-filters"];
-    var savedIds = saved ? JSON.parse(saved).map(s => s.id) : [];
-    var filterIds = filters ? JSON.parse(filters).map(p => p.id) : [];
-    if (savedIds.length || filterIds.length) {
-      pending = {
-        saved: [...new Set([...list(pending?.saved), ...savedIds])],
-        filters: [...new Set([...list(pending?.filters), ...filterIds])],
-        approved: null,
-      };
-      // Record the unresolved decision before writing the lists. If storage is
-      // unavailable, do not import data that a later sign-in would auto-upload.
-      localStorage.setItem(WELCOME, JSON.stringify({
-        state: "show", keys: [...new Set([...list(previous?.keys), ...keys])], accountImport: pending,
-      }));
-    } else if (!previous) {
+    if (keys.length && localStorage.getItem(WELCOME) == null) {
       localStorage.setItem(WELCOME, JSON.stringify({ state: "show", keys: keys }));
-    }
-    for (var k of keys) {
-      try { localStorage.setItem(k, accepted[k]); } catch (e) {}
     }
   } catch (e) {}
 }

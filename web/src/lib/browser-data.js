@@ -3,7 +3,10 @@
 // embeds it in the early inline script, and the regular modules use the same rules.
 export function browserDataValidation() {
   const LIMIT_FILTERS = 50, LIMIT_SAVED = 500, LIMIT_SEEN = 5000;
-  const LIMIT_SELECTION = 100, LIMIT_LINK = 64_000;
+  // The checked-in US and India registries together produce under 200 KiB even
+  // when every company, investor and market is included. Bound the encoded link,
+  // not individual selections, with headroom for that real Select all behavior.
+  const LIMIT_LINK = 1024 * 1024;
   const FILTER_NAMES = ["role", "city", "hq", "seniority", "career", "company", "notcompany", "industry", "size", "stage", "firm"];
   const record = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
   const text = (v, max) => typeof v === "string" && v.length <= max;
@@ -15,7 +18,7 @@ export function browserDataValidation() {
     try { return JSON.parse(raw); } catch { return null; }
   };
   const cleanSelection = (value) => Array.isArray(value)
-    ? [...new Set(value.slice(0, LIMIT_SELECTION).filter((v) => text(v, 300) && v))] : [];
+    ? [...new Set(value.filter((v) => typeof v === "string" && v))] : [];
 
   function cleanFilters(value) {
     if (!record(value) || !record(value.selected)) return null;
@@ -26,7 +29,7 @@ export function browserDataValidation() {
     }
     return {
       selected,
-      query: text(value.query, 500) ? value.query : "",
+      query: typeof value.query === "string" ? value.query : "",
       range: oneOf(value.range, ["all", "7", "30", "90"], "all"),
       salary: oneOf(value.salary, ["all", "150", "200", "250", "300"], "all"),
       sort: oneOf(value.sort, ["newest", "count", "company", "title", "salary", "oldest"], "newest"),
@@ -41,11 +44,16 @@ export function browserDataValidation() {
   }
   function cleanPresets(list) {
     if (!Array.isArray(list)) return null;
-    return unique(list.slice(-LIMIT_FILTERS).flatMap((p) => {
-      if (!record(p) || !id(p.id) || p.id.length > 64 || !text(p.name, 80) || !stamp(p.createdAt)) return [];
+    const items = [], seen = new Set();
+    for (let i = list.length - 1; i >= 0 && items.length < LIMIT_FILTERS; i--) {
+      const p = list[i];
+      if (!record(p) || !id(p.id) || seen.has(p.id) || p.id.length > 64 || !text(p.name, 80) || !stamp(p.createdAt)) continue;
       const filters = cleanFilters(p.filters);
-      return filters ? [{ id: p.id, name: p.name, filters, createdAt: p.createdAt }] : [];
-    }));
+      if (!filters) continue;
+      items.push({ id: p.id, name: p.name, filters, createdAt: p.createdAt });
+      seen.add(p.id);
+    }
+    return items.reverse();
   }
   function cleanSaved(list) {
     if (!Array.isArray(list)) return null;

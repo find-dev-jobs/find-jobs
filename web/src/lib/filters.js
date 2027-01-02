@@ -1,7 +1,7 @@
 // What the filters are and how they narrow the list: the dimensions, filtering, the
 // counts beside each option, and the URL parameters a filtered view is shared with.
 import { ageInDays, ROLE_LABELS } from "./jobs.js";
-import { cleanFilters, cleanSelection } from "./browser-data.js";
+import { cleanFilters, cleanSelection, LIMIT_LINK } from "./browser-data.js";
 
 export const DATE_RANGES = [
   { k: "all", label: "Any time", days: null },
@@ -118,7 +118,9 @@ export function advancedCount(f, dims) {
 const OURS = ["q", "posted", "salary", "sort", "view", "sponsorship", "page", "unseen", "unopened"];
 
 export function urlToState(search, dims) {
-  const p = new URLSearchParams(search);
+  // Use the same generous aggregate budget as a packed filter link. Do not
+  // truncate a valid Select all to its first N values; reject oversized input.
+  const p = new URLSearchParams(String(search || "").length <= LIMIT_LINK ? search : "");
   const selected = {};
   for (const d of dims) {
     const vals = cleanSelection(p.getAll(d.key));

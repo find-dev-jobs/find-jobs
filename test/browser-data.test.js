@@ -16,22 +16,42 @@ test("read caps saved presets to the newest 50 valid entries", async () => {
   } finally { delete global.localStorage; }
 });
 
-test("shared links retain normal non-ASCII filters and discard invalid or excessive values", async () => {
+test("normal saved presets survive reload, even above a transport size limit", async () => {
+  const data = new Map();
+  global.localStorage = { getItem: (key) => data.get(key) ?? null, setItem: (key, value) => data.set(key, value) };
+  try {
+    const { presets } = await import("../web/src/lib/presets.js?large-create");
+    const company = Array.from({ length: 100 }, (_, i) => "Ordinary Company Name With Several Words " + i);
+    for (let i = 0; i < 40; i++) presets.save("Filter " + i, { ...filter(), selected: { company } });
+    assert.ok(Buffer.byteLength(data.get("vc-directory-filters")) > 100 * 1024);
+    presets.save("Larger valid local selection", { ...filter(), selected: {
+      company: [...company, ...Array.from({ length: 21 }, (_, i) => "Extra company " + i)],
+    } });
+    const { presets: reloaded } = await import("../web/src/lib/presets.js?large-reload");
+    assert.equal(reloaded.all().length, 41);
+    assert.equal(reloaded.all().at(-1).filters.selected.company.length, 121);
+    reloaded.save("Another filter", filter());
+    assert.equal(JSON.parse(data.get("vc-directory-filters")).length, 42);
+  } finally { delete global.localStorage; }
+});
+
+test("shared links retain Unicode and all valid values, ignoring malformed selections", async () => {
   const { encode, decode, same } = await import("../web/src/lib/presets.js");
   const ordinary = { ...filter("Développeur"), selected: { city: ["Zürich", "São Paulo"], role: ["frontend"] } };
   assert.deepEqual(decode(encode(ordinary)), ordinary);
   assert.equal(decode(encode({ selected: [] })), null);
   const cleaned = decode(encode({
     ...filter(), query: ["bad"], range: "bad",
-    selected: { unsupported: ["ignored"], city: ["Zürich", 3, {}, "x".repeat(301)],
+    selected: { unsupported: ["ignored"], city: ["Zürich", 3, {}],
       role: Array.from({ length: 105 }, (_, i) => "r" + i) },
   }));
   assert.equal(cleaned.query, "");
   assert.equal(cleaned.range, "all");
   assert.deepEqual(cleaned.selected.city, ["Zürich"]);
-  assert.equal(cleaned.selected.role.length, 100);
+  assert.equal(cleaned.selected.role.length, 105);
   assert.equal("unsupported" in cleaned.selected, false);
-  assert.equal(decode("a".repeat(64001)), null);
+  assert.equal(decode("a".repeat(1024 * 1024 + 1)), null);
+  assert.throws(() => encode(filter("x".repeat(1024 * 1024))), RangeError);
   assert.equal(same(ordinary, { ...ordinary, selected: { ...ordinary.selected, city: ["São Paulo", "Zürich"] } }), true);
   assert.equal(same(ordinary, { ...ordinary, selected: { ...ordinary.selected, city: ["Zürich"] } }), false);
 });
@@ -55,7 +75,7 @@ test("normal query links bound known names and ignore malformed settings", async
     unsupported: "ignored", page: "3" });
   for (let i = 0; i < 120; i++) url.append("city", "city" + i);
   const { filters, page } = urlToState(url, dimensions());
-  assert.equal(filters.selected.city.length, 100);
+  assert.equal(filters.selected.city.length, 120);
   assert.equal("unsupported" in filters.selected, false);
   assert.equal(filters.range, "all");
   assert.equal(filters.salary, "200");
@@ -63,32 +83,26 @@ test("normal query links bound known names and ignore malformed settings", async
   assert.equal(page, 3);
 });
 
-test("moved lists need a choice before entering an account; new local items are unaffected", async () => {
-  const initial = { state: "show", keys: ["vc-directory-filters"], accountImport: {
-    saved: ["old-job"], filters: ["old-filter"], approved: null,
-  } };
-  const data = new Map([["find-jobs-moved", JSON.stringify(initial)]]);
-  global.localStorage = { getItem: (k) => data.get(k) ?? null, setItem: (k,v) => data.set(k,v) };
-  try {
-    const moved = await import("../web/src/lib/moved.js?consent");
-    const jobs = [{ id: "old-job" }, { id: "new-job" }];
-    const filters = [{ id: "old-filter" }, { id: "new-filter" }];
-    assert.deepEqual(moved.accountItems("saved", jobs), [jobs[1]]);
-    let resolved = false;
-    const decision = moved.waitForAccountImport().then((pending) => { resolved = true; return pending; });
-    await Promise.resolve();
-    assert.equal(resolved, false);
-    moved.dismissWelcome();
-    const declined = await decision;
-    assert.equal(declined.approved, false);
-    assert.deepEqual(moved.accountItems("filters", filters, declined), [filters[1]]);
-    const reload = await import("../web/src/lib/moved.js?reload");
-    assert.deepEqual(reload.accountItems("saved", jobs), [jobs[1]]);
-    reload.dismissWelcome(true);
-    const approved = await reload.waitForAccountImport();
-    assert.equal(approved.approved, true);
-    assert.deepEqual(reload.accountItems("saved", jobs, approved), jobs);
-    reload.finishAccountImport(approved);
-    assert.equal("accountImport" in JSON.parse(data.get("find-jobs-moved")), false);
-  } finally { delete global.localStorage; }
+
+test("all configured registry values round-trip through both link formats", async () => {
+  const { companies } = require("../config/companies.json");
+  const { sites } = require("../config/india-portfolio.json");
+  const indian = Object.values(sites);
+  const known = (values) => [...new Set(values.filter((v) => typeof v === "string" && v))];
+  const names = known([...companies.map((c) => c.company), ...indian.map((c) => c.name)]);
+  const selection = { company: names, notcompany: names,
+    firm: known([...companies.flatMap((c) => c.firms || []), ...indian.flatMap((c) => c.firms || [])]),
+    industry: known(companies.flatMap((c) => c.meta?.markets || [])),
+  };
+  assert.ok(names.length > 1000);
+  const state = { ...filter(), selected: selection };
+  const { encode, decode } = await import("../web/src/lib/presets.js");
+  const { dimensions, stateToSearch, urlToState } = await import("../web/src/lib/filters.js");
+  const packed = encode(state);
+  assert.ok(packed.length > 64_000, "conservative full registry exceeds the old cap");
+  assert.deepEqual(decode(packed), state);
+  const dims = dimensions({ showFirms: true });
+  const query = stateToSearch("", dims, state, 1, "flat");
+  assert.deepEqual(urlToState(query, dims).filters, state);
+  assert.deepEqual(urlToState("?city=" + "x".repeat(1024 * 1024), dims).filters.selected, {});
 });

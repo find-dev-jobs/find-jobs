@@ -4,14 +4,16 @@
 import { useSyncExternalStore } from "react";
 import { ENDPOINT } from "./api.js";
 import { visitorId, visitorName } from "./visitor.js";
-import { cleanFilters, cleanPresets, storageValue, LIMIT_FILTERS as MAX, LIMIT_LINK } from "./browser-data.js";
+import { cleanFilters, cleanPresets, LIMIT_FILTERS as MAX, LIMIT_LINK } from "./browser-data.js";
 
 const KEY = "vc-directory-filters";
 export const MAX_NAME = 80;
 
 function read() {
   try {
-    return JSON.parse(storageValue(KEY, localStorage.getItem(KEY))) || [];
+    // A local list isn't a transfer fragment or an account upload. Preserve it
+    // at the established 50-preset limit without a transport size cutoff.
+    return cleanPresets(JSON.parse(localStorage.getItem(KEY))) || [];
   } catch {
     return [];
   }
@@ -83,6 +85,10 @@ export function usePresets() {
 // ---- links: base64url of the JSON, via TextEncoder for non-Latin1 names ----
 export function encode(filters) {
   const bytes = new TextEncoder().encode(JSON.stringify(filters));
+  // Match decode's aggregate budget. Never silently emit a partial selection.
+  if (bytes.length > Math.floor(LIMIT_LINK * 3 / 4)) {
+    throw new RangeError("These filters are too large for an encoded link.");
+  }
   let bin = "";
   for (const b of bytes) bin += String.fromCharCode(b);
   return btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
