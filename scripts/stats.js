@@ -42,6 +42,7 @@
 
 const { execFileSync } = require("child_process");
 const { Pool } = require("../aws/lambda/node_modules/pg");
+const { visibleText } = require("./stats-format");
 
 const FUNCTION = "find-jobs-api";
 const REGION = "us-east-1";
@@ -98,7 +99,7 @@ const ts = (t) => (t ? new Date(t).toISOString().slice(0, 16).replace("T", " ") 
 // a title cut to exactly the column width runs straight into the next one and the
 // two read as a single string.
 const pad = (s, n) => {
-  const v = String(s == null ? "—" : s);
+  const v = visibleText(s == null ? "—" : s);
   return (v.length >= n ? v.slice(0, n - 2) + "…" : v).padEnd(n);
 };
 const num = (s, n) => String(s == null ? "—" : s).padStart(n);
@@ -373,7 +374,7 @@ async function main() {
     const rated = t.ups + t.downs;
     console.log(`\n\nRESUME MATCHING (Jev)\n`);
     const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
-    console.log(`${plural(t.runs, "Jev run", "Jev runs")} by ${plural(t.people, "person", "people")} since ${t.first_day || "—"} · ${t.pairs} resume-and-job pairs analysed`);
+    console.log(`${plural(t.runs, "Jev run", "Jev runs")} by ${plural(t.people, "person", "people")} since ${visibleText(t.first_day || "—")} · ${t.pairs} resume-and-job pairs analysed`);
     console.log(`${t.jobs} different jobs · ${t.resumes} resumes · average score ${t.avg_score ?? "—"}/100`);
     console.log(`${t.limit_days} times someone used the whole daily allowance of ${dailyLimit} · ${t.unlocks} unlocked more with feedback`);
     console.log(`${rated} analyses rated: ${t.ups} 👍 · ${t.downs} 👎${rated ? ` (${Math.round((t.ups / rated) * 100)}% up)` : ""} · ${t.changed} changed their rating`);
@@ -389,13 +390,13 @@ async function main() {
     });
     console.log(`\nRUNS is every Jev call, re-analyses included; PAIRS the resume-and-job pairs with a`);
     console.log(`stored result. LIMIT is days the allowance ran out, +N the times more were unlocked.`);
-    console.log(`Runs are counted from ${t.first_day || "the first counted day"}, so analyses before then appear in PAIRS only.`);
+    console.log(`Runs are counted from ${visibleText(t.first_day || "the first counted day")}, so analyses before then appear in PAIRS only.`);
     const owned = mt.people.reduce((n, r) => n + r.pairs, 0);
     if (owned < t.pairs) console.log(`${t.pairs - owned} pair(s) belong to resumes uploaded before sign-in existed, so to no account.`);
 
     if (mt.days.length) {
       console.log(`\nRUNS PER DAY (UTC, latest ${mt.days.length})`);
-      mt.days.forEach((d) => console.log(`  ${d.day}  ${num(d.runs, 5)} runs  ${num(d.people, 3)} ${d.people === 1 ? "person" : "people"}  ${"▇".repeat(Math.min(60, d.runs))}`));
+      mt.days.forEach((d) => console.log(`  ${visibleText(d.day)}  ${num(d.runs, 5)} runs  ${num(d.people, 3)} ${d.people === 1 ? "person" : "people"}  ${"▇".repeat(Math.min(60, d.runs))}`));
     }
     if (mt.bands.length) {
       console.log(`\nRATINGS BY THE SCORE THAT WAS RATED`);
@@ -403,12 +404,12 @@ async function main() {
     }
     if (mt.recent.length) {
       console.log(`\nLATEST RATINGS`);
-      mt.recent.forEach((r) => console.log(`  ${pad(ts(r.updated_at), 18)}${r.rating === "up" ? "👍" : "👎"} ${num(r.score, 3)}  ${pad(r.company || "", 22)}${r.title || r.job_id}`));
+      mt.recent.forEach((r) => console.log(`  ${pad(ts(r.updated_at), 18)}${r.rating === "up" ? "👍" : "👎"} ${num(r.score, 3)}  ${pad(r.company || "", 22)}${visibleText(r.title || r.job_id)}`));
     }
     if (mt.unlockFeedback.length) {
       const avg = mt.unlockFeedback.reduce((n, f) => n + f.rating, 0) / mt.unlockFeedback.length;
       console.log(`\nFEEDBACK GIVEN TO UNLOCK MORE RUNS (${mt.unlockFeedback.length}, average ${avg.toFixed(1)}/5)`);
-      mt.unlockFeedback.forEach((f) => console.log(`  ${pad(ts(f.created_at), 18)}${f.rating}/5  ${pad(f.email, 30)}${String(f.message).replace(/\s+/g, " ").slice(0, 120)}`));
+      mt.unlockFeedback.forEach((f) => console.log(`  ${pad(ts(f.created_at), 18)}${f.rating}/5  ${pad(f.email, 30)}${visibleText(f.message).replace(/\s+/g, " ").slice(0, 120)}`));
     }
   }
 
@@ -444,7 +445,7 @@ async function main() {
     const notes = (page, title) => {
       const rows = pay.feedback.filter((f) => f.page === page);
       console.log(`\n  ${title} (${rows.length}, newest first)`);
-      rows.forEach((f) => console.log(`  ${pad(ts(f.ts), 18)}${String(f.message).replace(/\s+/g, " ").slice(0, 160)}`));
+      rows.forEach((f) => console.log(`  ${pad(ts(f.ts), 18)}${visibleText(f.message).replace(/\s+/g, " ").slice(0, 160)}`));
     };
     notes("feedback-gate", "FEEDBACK REQUEST, 10+ ROLES OPENED");
     notes("pay-intent", "FEEDBACK INSTEAD OF \$1");
