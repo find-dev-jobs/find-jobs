@@ -181,8 +181,14 @@ test("a carried existing value is not counted as a new import", async () => {
   assert.deepEqual(JSON.parse(local["find-jobs-moved"]), { state: "show", keys: ["vc-directory-theme"] });
 });
 
-test("the receiver ignores a fragment larger than the sender's budget", () => {
-  const { local, address } = arrive("https://find-dev-jobs.org/#moved=" + "a".repeat(64001) + "&content");
+test("the receiver ignores a fragment larger than the sender's budget", async () => {
+  const { encode, MAX_FRAGMENT } = await load();
+  // Valid moves both, so only the size check can tell them apart.
+  const pack = (padding) => encode(JSON.stringify({ "vc-directory-theme": "dark", padding: "x".repeat(padding) }));
+  const within = pack(40000), over = pack(50000);
+  assert.ok(within.length < MAX_FRAGMENT && over.length > MAX_FRAGMENT);
+  assert.equal(arrive("https://find-dev-jobs.org/#moved=" + within).local["vc-directory-theme"], "dark");
+  const { local, address } = arrive("https://find-dev-jobs.org/#moved=" + over + "&content");
   assert.deepEqual(local, {});
   assert.equal(address, "/#content");
 });

@@ -50,10 +50,32 @@ test("shared links retain Unicode and all valid values, ignoring malformed selec
   assert.deepEqual(cleaned.selected.city, ["Zürich"]);
   assert.equal(cleaned.selected.role.length, 105);
   assert.equal("unsupported" in cleaned.selected, false);
-  assert.equal(decode("a".repeat(1024 * 1024 + 1)), null);
   assert.throws(() => encode(filter("x".repeat(1024 * 1024))), RangeError);
   assert.equal(same(ordinary, { ...ordinary, selected: { ...ordinary.selected, city: ["São Paulo", "Zürich"] } }), true);
   assert.equal(same(ordinary, { ...ordinary, selected: { ...ordinary.selected, city: ["Zürich"] } }), false);
+});
+
+test("a packed link over the size limit is refused, and one within it is read", async () => {
+  const { decode } = await import("../web/src/lib/presets.js");
+  const { LIMIT_LINK } = await import("../web/src/lib/browser-data.js");
+  // Valid links both, so only the size check can tell them apart.
+  const pack = (query) => Buffer.from(JSON.stringify(filter(query))).toString("base64url");
+  const within = pack("x".repeat(700 * 1024)), over = pack("x".repeat(800 * 1024));
+  assert.ok(within.length < LIMIT_LINK && over.length > LIMIT_LINK);
+  assert.equal(decode(within).query.length, 700 * 1024);
+  assert.equal(decode(over), null);
+});
+
+test("a saved filter with a damaged name or date is repaired, not dropped", async () => {
+  const { cleanPresets } = await import("../web/src/lib/browser-data.js");
+  const { id, filters } = preset(1);
+  const [bare, long] = cleanPresets([{ id, filters }, { ...preset(2), name: "n".repeat(200), createdAt: "bad" }]);
+  assert.equal(bare.name, "Saved filter");
+  assert.deepEqual(bare.filters, filters);
+  assert.ok(bare.createdAt > 0);
+  assert.equal(long.name.length, 80);
+  assert.ok(long.createdAt > 0);
+  assert.deepEqual(cleanPresets([{ id: "no-filters", name: "x", createdAt: 1 }]), []);
 });
 
 test("unequal selection lengths return without sorting", async () => {

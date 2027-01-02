@@ -4,10 +4,10 @@
 import { useSyncExternalStore } from "react";
 import { ENDPOINT } from "./api.js";
 import { visitorId, visitorName } from "./visitor.js";
-import { cleanFilters, cleanPresets, LIMIT_FILTERS as MAX, LIMIT_LINK } from "./browser-data.js";
+import { cleanFilters, cleanPresets, LIMIT_FILTERS as MAX, LIMIT_LINK, LIMIT_NAME as MAX_NAME } from "./browser-data.js";
 
 const KEY = "vc-directory-filters";
-export const MAX_NAME = 80;
+export { MAX_NAME };
 
 function read() {
   try {

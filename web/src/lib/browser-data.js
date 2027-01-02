@@ -2,7 +2,7 @@
 // old address. Keep these validators in one self-contained factory: moved-in.js
 // embeds it in the early inline script, and the regular modules use the same rules.
 export function browserDataValidation() {
-  const LIMIT_FILTERS = 50, LIMIT_SAVED = 500, LIMIT_SEEN = 5000;
+  const LIMIT_FILTERS = 50, LIMIT_NAME = 80, LIMIT_SAVED = 500, LIMIT_SEEN = 5000;
   // The checked-in US and India registries together produce under 200 KiB even
   // when every company, investor and market is included. Bound the encoded link,
   // not individual selections, with headroom for that real Select all behavior.
@@ -47,10 +47,13 @@ export function browserDataValidation() {
     const items = [], seen = new Set();
     for (let i = list.length - 1; i >= 0 && items.length < LIMIT_FILTERS; i--) {
       const p = list[i];
-      if (!record(p) || !id(p.id) || seen.has(p.id) || p.id.length > 64 || !text(p.name, 80) || !stamp(p.createdAt)) continue;
+      if (!record(p) || !id(p.id) || seen.has(p.id) || p.id.length > 64) continue;
       const filters = cleanFilters(p.filters);
       if (!filters) continue;
-      items.push({ id: p.id, name: p.name, filters, createdAt: p.createdAt });
+      // A damaged label or date is no reason to lose someone's filters. The account
+      // store (aws/lambda/account-store.cjs) repairs both the same way.
+      const name = typeof p.name === "string" && p.name ? p.name.slice(0, LIMIT_NAME) : "Saved filter";
+      items.push({ id: p.id, name, filters, createdAt: stamp(p.createdAt) ? p.createdAt : Date.now() });
       seen.add(p.id);
     }
     return items.reverse();
@@ -106,6 +109,6 @@ export function browserDataValidation() {
       default: return null;
     }
   }
-  return { cleanFilters, cleanPresets, cleanSelection, storageValue, LIMIT_LINK, LIMIT_FILTERS };
+  return { cleanFilters, cleanPresets, cleanSelection, storageValue, LIMIT_LINK, LIMIT_FILTERS, LIMIT_NAME };
 }
-export const { cleanFilters, cleanPresets, cleanSelection, storageValue, LIMIT_LINK, LIMIT_FILTERS } = browserDataValidation();
+export const { cleanFilters, cleanPresets, cleanSelection, storageValue, LIMIT_LINK, LIMIT_FILTERS, LIMIT_NAME } = browserDataValidation();
