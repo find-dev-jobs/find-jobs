@@ -62,6 +62,8 @@ test("tells where a company is based from where its openings are", () => {
   assert.equal(companyCountry({ mix: { US: 2, IN: 40, other: 1 } }), "IN");
   assert.equal(companyCountry({ mix: { US: 0, IN: 3, other: 9 } }), "other");
   assert.equal(companyCountry({ domain: "razorpay.in", mix: { US: 9, IN: 1 } }), "IN");
+  assert.equal(companyCountry({ domain: "razorpay.in:443", mix: { US: 9, IN: 1 } }), "IN");
+  assert.equal(companyCountry({ domain: "https://www.razorpay.co.in./", mix: { US: 9, IN: 1 } }), "IN");
   assert.equal(companyCountry({ mix: {}, fallback: "IN" }), "IN");
 });
 
