@@ -74,7 +74,8 @@ node -e 'const r=require("/tmp/find-jobs-migration.json"); if(!r.ok) process.exi
 The Lambda's handler is `aws/lambda/index.handler`. It needs a 90-second timeout,
 outbound HTTPS (Google, TypeSafe, the site's description files) over IPv6 from its
 VPC, and these settings: the Google web client ID, the TypeSafe key, the Postgres
-credentials, `PGSSL=on`, `SITE_ORIGIN=https://find-dev-jobs.org` and `RESUME_BUCKET`.
+credentials (`PGHOST` must be the RDS endpoint's name, not an IP address), `PGSSL=on`,
+`SITE_ORIGIN=https://find-dev-jobs.org` and `RESUME_BUCKET`.
 The resume bucket is created once with `scripts/setup-resume-bucket.sh`. Release the
 API before a site change that needs a new route.
 
@@ -83,8 +84,29 @@ Checks before a release:
 ```sh
 node --test test/*.test.js
 node test/match-feedback.integration.cjs   # isolated Postgres; needs initdb/pg_ctl
+node test/db-tls.integration.cjs           # database certificate checks; also needs openssl
 node test/jd-ux.e2e.cjs                    # the page build in a browser; needs Playwright
 ```
 
 After a release, check `/api/auth/config`, a signed-out `/api/resumes` (401), a real
 Google sign-in, a resume upload and removal, and one analysis with a test resume.
+
+## The database's certificate
+
+The API and `scripts/stats.js` connect to the database over TLS and check its
+certificate against Amazon's list of RDS authorities, kept in `aws/lambda/rds-ca.pem`
+(the setting is in `aws/lambda/db-tls.cjs`). `PGSSL=off` turns TLS off and is only for a
+Postgres on your own computer.
+
+Update the list when Amazon announces new RDS authorities, and before moving the
+database to one that is not in it:
+
+```sh
+curl -fsS -o aws/lambda/rds-ca.pem https://truststore.pki.rds.amazonaws.com/global/global-bundle.pem
+node --test test/db-tls.test.js
+node scripts/stats.js --resumes   # connects to the live database with the new list
+```
+
+Then commit the file and release the API. If the API cannot connect after a release,
+its log says `self-signed certificate in certificate chain` or `unable to get local
+issuer certificate`: the list does not cover the database's certificate.

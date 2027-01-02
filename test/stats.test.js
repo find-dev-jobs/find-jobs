@@ -66,6 +66,7 @@ async function report(args = []) {
           async end() { closed = true; }
         },
       };
+      if (name === "../aws/lambda/db-tls.cjs") return { sslFor: () => false };
       throw new Error("Unexpected module: " + name);
     },
   });

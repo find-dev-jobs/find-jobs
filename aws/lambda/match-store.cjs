@@ -18,6 +18,7 @@
 
 const crypto = require("crypto");
 const { Pool } = require("pg");
+const { sslFor } = require("./db-tls.cjs");
 
 const VISITOR_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const RESUME_ID_RE = /^r_[A-Za-z0-9_-]{16}$/;
@@ -47,7 +48,7 @@ function poolFromEnv(env = process.env) {
     user: env.PGUSER || undefined,
     password: env.PGPASSWORD || undefined,
     database: env.PGDATABASE || "findjobs_dev",
-    ssl: env.PGSSL === "on" ? { rejectUnauthorized: false } : false,
+    ssl: sslFor(env),
     max: 4,
     idleTimeoutMillis: 10000,
     connectionTimeoutMillis: 5000,

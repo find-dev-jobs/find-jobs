@@ -29,6 +29,7 @@
 
 import pg from "pg";
 import accountApi from "./api.cjs";
+import dbTls from "./db-tls.cjs";
 
 const USER_ID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const JOB_ID_RE = /^[a-z0-9][a-z0-9-]{0,63}_(ashby|greenhouse|lever|vc)_[a-z0-9-]{1,64}$/;
@@ -58,17 +59,7 @@ function db() {
       user: process.env.PGUSER,
       password: process.env.PGPASSWORD,
       database: process.env.PGDATABASE,
-      // On by default, because the only deployment that matters is RDS and an
-      // unencrypted connection there would be a quiet mistake rather than a loud one.
-      // PGSSL=off exists so the same handler can be run against a local Postgres — a
-      // test server has no TLS, and a handler that cannot be exercised outside AWS is
-      // a handler that only gets tested in production.
-      //
-      // rejectUnauthorized is false because the RDS CA is not in Lambda's default
-      // trust store; pinning it would mean shipping and rotating a bundle with the
-      // function. This encrypts the connection without authenticating the server, and
-      // the connection never leaves the VPC.
-      ssl: process.env.PGSSL === "off" ? false : { rejectUnauthorized: false },
+      ssl: dbTls.sslFor(process.env),
       max: 2,
       idleTimeoutMillis: 30000,
       connectionTimeoutMillis: 5000,

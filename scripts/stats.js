@@ -42,6 +42,7 @@
 
 const { execFileSync } = require("child_process");
 const { Pool } = require("../aws/lambda/node_modules/pg");
+const { sslFor } = require("../aws/lambda/db-tls.cjs");
 const { visibleText } = require("./stats-format");
 
 const FUNCTION = "find-jobs-api";
@@ -80,7 +81,7 @@ function connection() {
     user: env.PGUSER,
     password: env.PGPASSWORD,
     database: env.PGDATABASE,
-    ssl: env.PGSSL === "off" ? false : { rejectUnauthorized: false },
+    ssl: sslFor(env),
     connectionTimeoutMillis: 8000,
     max: 2,
   };
