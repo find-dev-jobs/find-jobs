@@ -112,9 +112,12 @@ async function onCredential(credential) {
     // Only what was made while signed out goes along. Records still marked as an
     // account's are already on that account, and this may be somebody else.
     const local = recordsOwner() ? {} : { seen: seenStore.all(), filters: presets.all(), saved: savedItems() };
-    const r = await call("/auth/google", json("POST", { credential, visitor: visitorId(), ...local }));
+    const r = await oneAtATime(async () => {
+      const answer = await call("/auth/google", json("POST", { credential, visitor: visitorId(), ...local }));
+      signingOut.set(false);
+      return answer;
+    });
     turn++;
-    signingOut.set(false);
     claimRecords(r.account.id);
     applySync(r.sync);
     signedIn(r.account);
@@ -141,9 +144,15 @@ const signingOut = {
 };
 async function endSession() {
   signingOut.set(true);
-  await call("/auth/logout", json("POST", {}));
-  signingOut.set(false);
+  await oneAtATime(async () => {
+    if (!signingOut.get() && !state.account) return; // somebody signed in while this waited
+    await call("/auth/logout", { ...json("POST", {}), signal: AbortSignal.timeout(10000) });
+    signingOut.set(false);
+  });
 }
+// Across tabs, as they share the cookie: a slow logout's answer must not arrive after a
+// newer sign-in's and take its cookie away.
+const oneAtATime = (fn) => (navigator.locks ? navigator.locks.request("find-jobs-session", fn) : fn());
 
 const SIGN_OUT_WAIT = 3000;
 export async function signOut() {
@@ -151,9 +160,11 @@ export async function signOut() {
   // A job saved a moment ago may not have reached the account yet, and is about to be
   // cleared. Only so long, though: on a shared computer signing out must always work.
   await Promise.race([sendPending(), new Promise((resolve) => setTimeout(resolve, SIGN_OUT_WAIT))]);
-  try { await endSession(); } catch { /* the next page load tries again */ }
+  let ended = false;
+  try { await endSession(); ended = true; } catch { /* the next page load tries again */ }
   cancelPending();
   clearRecords();
+  if (!ended) signingOut.set(true); // again, now there is room if storage was full
   setRecordsOwner(null);
   try { if (window.google && window.google.accounts) window.google.accounts.id.disableAutoSelect(); } catch { /* fine */ }
   set({ account: null });
@@ -315,7 +326,10 @@ async function loadAccount() {
       if (sync.saved === null && savedItems().length) sendSoon("/sync/saved", 0, sendSaved);
     } catch (err) {
       // Otherwise history sync is a convenience; the page works without it.
-      if (err.status === 401) account = null; // signed out since /auth/me answered
+      if (err.status === 401 && mine === turn) { // signed out since /auth/me answered
+        if (recordsOwner() !== account.id) return load(); // and the records are not this account's to clear
+        account = null;
+      }
     }
     if (mine !== turn) return state.account;
   }

@@ -39,6 +39,7 @@ function browser() {
   const calls = [];
   const held = {}; // route -> { answered, until }
   const failing = new Set();
+  let refused = () => {};
   let session = null, pages = 0, down = false, quota = Infinity;
   const of = (id) => (accounts[id] ||= { seen: {}, filters: null, saved: null });
   const union = (stored, local) => (local && local.length
@@ -76,7 +77,7 @@ function browser() {
       a.saved = union(a.saved, body.saved);
       return answer({ account: { id: session, name: session }, sync: a });
     }
-    if (!session) return answer({ error: "Sign in first." }, 401);
+    if (!session) { refused(); return answer({ error: "Sign in first." }, 401); }
     const a = of(session);
     if (route === "/sync") return answer(a);
     if (route === "/sync/seen") Object.assign(a.seen, body.seen);
@@ -96,6 +97,7 @@ function browser() {
       held[route] = { answered, until: new Promise((resolve) => { release = resolve; }) };
       return () => { delete held[route]; release(); };
     },
+    onceRefused: (fn) => { refused = () => { refused = () => {}; fn(); }; },
     endSession: () => { session = null; },
     switchSession: (id) => { session = id; },
     async open({ wait: ready = true } = {}) {
@@ -366,4 +368,66 @@ test("a session that ends between /auth/me and /sync leaves the page signed out"
   assert.equal(page.auth.currentAccount(), null);
   assert.deepEqual(page.records(), all());
   assert.equal(b.data["find-jobs-records-owner"], undefined);
+});
+
+test("signing out offline with storage full is still finished later", async () => {
+  const b = browser();
+  const first = await b.open();
+  await first.signIn("A");
+  first.use("jobA1");
+  await wait(1700);
+  b.fillStorage();
+  b.fail("/auth/logout", true);
+  await first.auth.signOut();
+  b.fail("/auth/logout", false);
+  const next = await b.open();
+  assert.equal(next.auth.currentAccount(), null);
+  assert.deepEqual(next.records(), all());
+});
+
+test("a sign-in waits for another tab's late logout", async () => {
+  // One lock for every tab, as the browser's own.
+  let last = Promise.resolve();
+  const before = Object.getOwnPropertyDescriptor(navigator, "locks");
+  Object.defineProperty(navigator, "locks", { configurable: true, value: {
+    request: (_, fn) => { const run = last.then(fn); last = run.catch(() => {}); return run; },
+  } });
+  try {
+    const b = browser();
+    const first = await b.open();
+    await first.signIn("A");
+    b.fail("/auth/logout", true);
+    await first.auth.signOut();
+    b.fail("/auth/logout", false);
+    const release = b.hold("/auth/logout");
+    await b.open({ wait: false }); // the other tab, finishing the sign-out
+    await wait(20);
+    const signedIn = first.signIn("B");
+    await wait(20);
+    assert.ok(!b.calls.some((c) => c.body?.credential === "B"), "held back");
+    release();
+    await signedIn;
+    assert.equal((await b.open()).auth.currentAccount().id, "B");
+  } finally {
+    if (before) Object.defineProperty(navigator, "locks", before); else delete navigator.locks;
+  }
+});
+
+test("a late answer for A does not clear B's records, signed in from another tab", async () => {
+  const b = browser();
+  const first = await b.open();
+  await first.signIn("A");
+  const release = b.hold("/sync");
+  const page = await b.open({ wait: false });
+  await wait(20);
+  b.endSession();
+  const saved = JSON.stringify([{ id: "jobB1", at: 1, job: { title: "Engineer" } }]);
+  b.of("B").saved = JSON.parse(saved);
+  Object.assign(b.data, { "find-jobs-saved": saved, "find-jobs-records-owner": "B" });
+  b.onceRefused(() => b.switchSession("B"));
+  release(); // A's /sync is refused: its session is over
+  await wait(50);
+  assert.equal(page.auth.currentAccount().id, "B");
+  assert.equal(b.data["find-jobs-records-owner"], "B");
+  assert.ok(b.data["find-jobs-saved"].includes("jobB1"));
 });
