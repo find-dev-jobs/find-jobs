@@ -802,6 +802,32 @@ test("repair can consolidate a new board already discovered for the same employe
   assert.deepEqual(co.domainConflicts, [{ domain: "other.test", firmId: "second", sourceUrl: null, observedAt: now }]);
 });
 
+test("consolidating two records keeps the domain a maintainer confirmed last", async () => {
+  const consolidate = async (confirm) => {
+    const state = seeded(), co = state.companies["ashby:acme"];
+    const other = observeCompany(state, job({ url: "https://jobs.lever.co/acme-new/j1", domain: "right.test" }), { now: initial, firmId: "vc" });
+    confirm(co, other);
+    co.consecutiveFailures = 2;
+    await refreshRegistry(state, () => {}, options({
+      fetchAll: async () => new Map([["ashby:acme", { ok: false, reason: "404" }], ["lever:acme-new", { ok: true, jobs: [] }]]),
+      resolveCareers: async () => ({ candidates: [{ ats: "lever", slug: "acme-new", url: "https://jobs.lever.co/acme-new" }], errors: [] }),
+      fetchCompany: async () => ({ ok: true, jobs: [] }),
+    }));
+    assert.deepEqual(Object.keys(state.companies), ["ashby:acme"]);
+    assert.equal(co.key, "lever:acme-new");
+    return co;
+  };
+  const merged = await consolidate((co, other) => confirmDomain(other, "right.test", initial));
+  assert.equal(merged.meta.domain, "right.test");
+  assert.equal(merged.domainConfirmedAt, initial);
+  const later = await consolidate((co, other) => {
+    confirmDomain(other, "right.test", initial);
+    confirmDomain(co, "acme.test", now);
+  });
+  assert.equal(later.meta.domain, "acme.test");
+  assert.equal(later.domainConfirmedAt, now);
+});
+
 test("durable storage round-trips state, retains a previous snapshot, and never resets on denied/corrupt reads", async () => {
   const { syncState } = require("../scripts/scraper-state");
   const syncFs = require("node:fs");

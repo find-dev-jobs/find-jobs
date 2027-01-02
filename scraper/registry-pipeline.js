@@ -5,7 +5,7 @@ const { dedupe, isBlockedCompany, companyCountry, inCountry, matchIndiaCity } = 
 const { resolveCareers } = require("./careers");
 const {
   DAY, DISCOVERY_INTERVAL, REPAIR_INTERVAL, due, domainOf, onDomain, ingestBoard,
-  findCompany, recordDomainConflict, atsEntry, compactBoardJobs,
+  findCompany, recordDomainConflict, confirmDomain, atsEntry, compactBoardJobs,
 } = require("./registry");
 const { INDIA_PORTFOLIOS, isIndianFirm } = require("./india");
 const { homepageOrigin, postingHomepage } = require("./homepage");
@@ -299,6 +299,10 @@ async function refreshRegistry(state, onEvent = () => {}, options = {}) {
           if (existing) {
             co.firms = [...new Set([...co.firms, ...existing.firms])];
             co.sources = [...new Set([...co.sources, ...existing.sources])];
+            // A maintainer's confirmed domain outlives the record it was saved on.
+            if (existing.domainConfirmedAt && due(co.domainConfirmedAt, 0, existing.domainConfirmedAt)) {
+              confirmDomain(co, existing.meta.domain, existing.domainConfirmedAt);
+            }
             for (const conflict of existing.domainConflicts || []) recordDomainConflict(co, conflict);
             delete state.companies[existing.id];
           }
