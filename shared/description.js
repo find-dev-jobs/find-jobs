@@ -94,14 +94,15 @@
     const lists = [];      // [{ tag, liOpen }]
     // Consume the matching close for a flattened tag without closing its parent.
     let extraLists = 0;
-    let extraInline = 0;
+    let flatItemDepth = 0;
+    const extraInline = new Map();
     let textSoFar = 0;
     let liHasContent = false;
 
     const inLi = () => lists.length && lists[lists.length - 1].liOpen;
-    const closeInline = () => {
-      extraInline = 0;
-      while (inline.length) out += `</${inline.pop()}>`;
+    const closeInline = (depth = 0) => {
+      extraInline.clear(); // Closing a retained tag also ends its flattened children.
+      while (inline.length > depth) out += `</${inline.pop()}>`;
     };
     const closeBlock = () => {
       closeInline();
@@ -121,6 +122,11 @@
       }
       out += "<p>";
       block = "p";
+    };
+    const endFlatItem = () => {
+      closeInline();
+      if (inLi() && liHasContent) out += "<br>";
+      liHasContent = false;
     };
     const closeLi = () => {
       const top = lists[lists.length - 1];
@@ -161,6 +167,11 @@
           out += `<${tag}>`;
           lists.push({ tag, liOpen: false });
         } else if (extraLists) {
+          // An item can omit </li>. An empty nested list has no item to end.
+          if (flatItemDepth === extraLists) {
+            endFlatItem();
+            flatItemDepth--;
+          }
           extraLists--;
         } else if (lists.length) {
           closeLi();
@@ -170,9 +181,8 @@
       }
       if (tag === "li") {
         if (extraLists) {
-          closeInline();
-          if (inLi() && liHasContent) out += "<br>";
-          liHasContent = false;
+          endFlatItem();
+          flatItemDepth = extraLists;
           continue;
         }
         if (!closing) {
@@ -205,13 +215,13 @@
       }
       if (INLINE[tag]) {
         const name = INLINE[tag];
+        const extra = extraInline.get(name) || 0;
         if (closing) {
-          if (extraInline) { extraInline--; continue; }
+          if (extra) { extraInline.set(name, extra - 1); continue; }
           const i = inline.lastIndexOf(name);
-          if (i === -1) continue;
-          while (inline.length > i) out += `</${inline.pop()}>`;
+          if (i !== -1) closeInline(i);
         } else {
-          if (inline.length >= MAX_DEPTH) { extraInline++; continue; }
+          if (inline.length >= MAX_DEPTH) { extraInline.set(name, extra + 1); continue; }
           let open = name;
           if (name === "a") {
             const href = linkHref(attrs);

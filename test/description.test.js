@@ -73,3 +73,22 @@ test("flattened list items stay separate inside a deeply nested list", () => {
   assert.equal(toDisplayHtml(lists + "before" + items + "after"),
     toDisplayHtml(lists + "before<br>one<br>two<br>after"));
 });
+
+test("closing a flattened list ends its last item even without a closing li", () => {
+  const open = "<ul><li>".repeat(64);
+  const close = "</li></ul>".repeat(64);
+  const clean = (items) => toDisplayHtml(open + "before" + items + "after" + close);
+  assert.equal(clean("<ul><li>one<li>two</ul>"), clean("<br>one<br>two<br>"));
+  assert.equal(clean("<ol><li>one<li><em>two</ol>"), clean("<br>one<br><em>two</em><br>"));
+  assert.equal(clean("<ul></ul>"), clean(""));
+});
+
+test("an unclosed flattened tag does not extend a link past its closing tag", () => {
+  const open = "<b>".repeat(63);
+  const close = "</b>".repeat(63);
+  const clean = (text) => toDisplayHtml(open + text + close);
+  assert.equal(clean('<a href="https://example.org/">link<em>more</a> outside'),
+    clean('<a href="https://example.org/">linkmore</a> outside'));
+  assert.equal(clean('<a href="https://example.org/">link<i>more</a><em>next</em> outside'),
+    clean('<a href="https://example.org/">linkmore</a><em>next</em> outside'));
+});
