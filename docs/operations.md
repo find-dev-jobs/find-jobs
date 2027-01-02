@@ -104,7 +104,7 @@ database to one that is not in it:
 ```sh
 curl -fsS -o aws/lambda/rds-ca.pem https://truststore.pki.rds.amazonaws.com/global/global-bundle.pem
 node --test test/db-tls.test.js
-node scripts/stats.js --resumes   # connects to the live database with the new list
+env -u PGHOST node scripts/stats.js --resumes   # connects to the live database with the new list
 ```
 
 Then commit the file and release the API. If the API cannot connect after a release,
