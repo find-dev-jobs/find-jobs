@@ -31,6 +31,10 @@ try {
   }
 } catch { /* no .env: matching answers 503 and everything else works */ }
 
+// A Postgres on this computer has no certificate to check, so it needs no setting here.
+// A host starting with "/" is a socket folder, which is always local.
+if (!process.env.PGSSL && /^($|\/|localhost$|127\.0\.0\.1$|::1$)/.test(process.env.PGHOST || "")) process.env.PGSSL = "off";
+
 const PORT = process.env.PORT || 4173;
 const RESULTS_FILE = path.join(ROOT, "data", "results.json");
 const DESCRIPTIONS_FILE = path.join(ROOT, "data", "descriptions.json");
