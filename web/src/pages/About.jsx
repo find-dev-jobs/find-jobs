@@ -5,7 +5,7 @@
 // runs it and how to reach them, and what comes next.
 import SiteHeader from "../components/SiteHeader.jsx";
 import SiteFooter from "../components/SiteFooter.jsx";
-import { CONTACT_EMAIL, Counter, REPO_URL } from "../components/HeaderExtras.jsx";
+import { CONTACT_EMAIL, CONTRIBUTE_URL, Counter, REPO_URL } from "../components/HeaderExtras.jsx";
 import { CONTAINER } from "../lib/layout.js";
 
 // Prose: headings, paragraphs, lists and links styled from the article down, so the
@@ -178,8 +178,12 @@ export default function About() {
               find it.
             </p>
             <p>
-              If you write code, you can also fix a broken board or add an investor yourself;
-              the repository explains how.
+              If you write code, you can help build it. The{" "}
+              <a href={CONTRIBUTE_URL} target="_blank" rel="noopener noreferrer" id="about-contribute">good first issues</a>{" "}
+              are small, clearly described tasks for a first pull request, and the{" "}
+              <a href={REPO_URL + "/blob/main/CONTRIBUTING.md"} target="_blank" rel="noopener noreferrer">contributing guide</a>{" "}
+              shows how to run the site on your computer. Fixing a broken job board or adding an
+              investor are good places to start too.
             </p>
           </section>
         </article>

@@ -2,7 +2,8 @@
 //
 // <SiteFooter>{page-specific blocks}</SiteFooter>
 //   Renders the page's own blocks (each a <section> with an <h3> and text), then what
-//   every page shares: the privacy note, Star on GitHub, the like heart, email and LinkedIn.
+//   every page shares: the privacy note, Star on GitHub, Contribute, the like heart, email
+//   and LinkedIn.
 //
 // The blocks are styled from here (the h3s, paragraphs and links inside them), so a
 // page writes plain markup. The footer sits at the foot of the window on a short page:
@@ -12,8 +13,8 @@ import { cn } from "cn";
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { CONTAINER } from "@/lib/layout.js";
-import { MailIcon } from "lucide-react";
-import { CONTACT_EMAIL, Heart, LINKEDIN_URL, StarOnGitHub } from "./HeaderExtras.jsx";
+import { GitPullRequestIcon, MailIcon } from "lucide-react";
+import { CONTACT_EMAIL, CONTRIBUTE_URL, Heart, LINKEDIN_URL, StarOnGitHub, Tip } from "./HeaderExtras.jsx";
 
 /**
  * What is kept where: present and findable on every page, set smaller than anything
@@ -67,6 +68,23 @@ function Email() {
   );
 }
 
+// An open invitation to people who write code: the beginner issues on GitHub. Words, like
+// Star on GitHub beside it, because the ask is the point. Below 380 px the row would run
+// past the screen, so the button keeps only its icon there (the word stays its name, and
+// becomes its tooltip).
+function Contribute() {
+  return (
+    <Tip label="Contribute" className="hidden max-[379px]:inline-flex">
+      <Button asChild variant="ghost" size="sm" className="text-muted-foreground max-[379px]:w-8 max-[379px]:px-0">
+        <a href={CONTRIBUTE_URL} target="_blank" rel="noopener noreferrer" data-contribute="footer">
+          <GitPullRequestIcon aria-hidden="true" />
+          <span className="max-[379px]:sr-only">Contribute</span>
+        </a>
+      </Button>
+    </Tip>
+  );
+}
+
 // The page's blocks: a heading and a few lines (or a list) each, side by side from md.
 const BLOCKS = cn(
   "grid gap-x-12 gap-y-8 md:grid-cols-2",
@@ -76,13 +94,14 @@ const BLOCKS = cn(
   "[&_a]:font-medium [&_a]:text-foreground [&_a]:underline [&_a]:underline-offset-4",
 );
 
-/** What every footer ends with: the privacy note, then Star on GitHub, the like heart, email and LinkedIn. */
+/** What every footer ends with: the privacy note, then Star on GitHub, Contribute, the like heart, email and LinkedIn. */
 export function FooterShared({ className }) {
   return (
     <div className={cn("flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between", className)}>
       <PrivacyNote />
       <div className="-my-1 -ml-2 flex shrink-0 items-center gap-1 sm:-mr-2 sm:ml-0">
         <StarOnGitHub place="footer" />
+        <Contribute />
         <Heart />
         <Email />
         <LinkedIn />
