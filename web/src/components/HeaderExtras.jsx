@@ -42,7 +42,7 @@ export const CONTACT_EMAIL = "yash@find-dev-jobs.org";
  * would not make it. Quiet (ghost, muted) so it never competes with the content.
  * `place` ("header" | "footer") tells the two copies on a page apart.
  *
- * In the header, from md the row also holds Jobs / Investors / About, and with the
+ * In the header, from md the row also holds Jobs / About, and with the
  * account icon at its end the words would all but touch About until about 880 px; there
  * the button keeps only the star (the words stay its name, and become its tooltip).
  */

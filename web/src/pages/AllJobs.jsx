@@ -97,7 +97,7 @@ export default function AllJobs() {
       <SiteFooter>
         <section>
           <h3 className={FOOT_H}>About this list</h3>
-          <p className={FOOT_P}>Engineering roles across all 16 tracked portfolios in a single list. Search across 19 US metros and choose the filters that fit you.</p>
+          <p className={FOOT_P}>Engineering roles from the portfolios of nearly 70 US venture firms in a single list. Search across 19 US metros and choose the filters that fit you.</p>
           <p className={FOOT_P_NEXT} id="all-note">{jobs && jobs.length
             ? `Merged across every tracked portfolio and deduplicated on company, title, and city — ${multi.toLocaleString()} of these roles are at companies backed by more than one investor. Where a company publishes to its own applicant tracking system, that live listing is preferred over the investor's board.`
             : "Roles are merged across every tracked portfolio and deduplicated on company, title, and city. Where a company publishes to its own applicant tracking system, that live listing is preferred over the investor's board."}</p>
