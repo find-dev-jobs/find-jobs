@@ -4,17 +4,16 @@
 import { useSyncExternalStore } from "react";
 import { ENDPOINT } from "./api.js";
 import { visitorId, visitorName } from "./visitor.js";
+import { cleanFilters, cleanPresets, LIMIT_FILTERS as MAX, LIMIT_LINK, LIMIT_NAME as MAX_NAME } from "./browser-data.js";
 
 const KEY = "vc-directory-filters";
-const MAX = 50;
-export const MAX_NAME = 80;
-
-const valid = (p) => p && typeof p === "object" && typeof p.id === "string" && p.filters && typeof p.filters === "object";
+export { MAX_NAME };
 
 function read() {
   try {
-    const raw = JSON.parse(localStorage.getItem(KEY));
-    return Array.isArray(raw) ? raw.filter(valid) : [];
+    // A local list isn't a transfer fragment or an account upload. Preserve it
+    // at the established 50-preset limit without a transport size cutoff.
+    return cleanPresets(JSON.parse(localStorage.getItem(KEY))) || [];
   } catch {
     return [];
   }
@@ -74,7 +73,7 @@ export const presets = {
   },
   replaceAll(list) {
     if (!Array.isArray(list)) return;
-    items = list.filter(valid).slice(-MAX);
+    items = cleanPresets(list) || [];
     write(true);
   },
 };
@@ -86,15 +85,20 @@ export function usePresets() {
 // ---- links: base64url of the JSON, via TextEncoder for non-Latin1 names ----
 export function encode(filters) {
   const bytes = new TextEncoder().encode(JSON.stringify(filters));
+  // Match decode's aggregate budget. Never silently emit a partial selection.
+  if (bytes.length > Math.floor(LIMIT_LINK * 3 / 4)) {
+    throw new RangeError("These filters are too large for an encoded link.");
+  }
   let bin = "";
   for (const b of bytes) bin += String.fromCharCode(b);
   return btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 }
 export function decode(s) {
   try {
-    const bin = atob(String(s).replace(/-/g, "+").replace(/_/g, "/"));
+    if (typeof s !== "string" || s.length > LIMIT_LINK) return null;
+    const bin = atob(s.replace(/-/g, "+").replace(/_/g, "/"));
     const out = JSON.parse(new TextDecoder().decode(Uint8Array.from(bin, (c) => c.charCodeAt(0))));
-    return out && typeof out === "object" && out.selected ? out : null;
+    return cleanFilters(out);
   } catch {
     return null; // a mangled link loads the normal page
   }
@@ -109,8 +113,10 @@ export function same(a, b) {
   const ka = keys(a), kb = keys(b);
   if (ka.length !== kb.length) return false;
   return ka.every((k) => {
-    const x = [...(a.selected[k] || [])].sort(), y = [...(b.selected[k] || [])].sort();
-    return x.length === y.length && x.every((v, i) => v === y[i]);
+    const x = a.selected[k] || [], y = b.selected[k] || [];
+    if (x.length !== y.length) return false;
+    const xs = [...x].sort(), ys = [...y].sort();
+    return xs.every((v, i) => v === ys[i]);
   });
 }
 
