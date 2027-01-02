@@ -93,6 +93,10 @@ function serveStatic(req, res) {
     res.writeHead(400).end("Bad request");
     return;
   }
+  if (urlPath.includes("\0")) {
+    res.writeHead(400).end("Bad request");
+    return;
+  }
   // An investor's page for search engines exists only in the full build (scripts/landing.js):
   // here it is the plain investor page.
   const firm = /^\/([a-z0-9-]+)-portfolio-jobs$/.exec(urlPath);
@@ -165,7 +169,7 @@ async function jobDescription(jobId) {
 const { createAccountApi } = require('../aws/lambda/account-api.cjs');
 const { handle: handleAccountApi } = createAccountApi({ getDescription: jobDescription });
 
-const server = http.createServer(async (req, res) => {
+async function handleRequest(req, res) {
   const { pathname } = new URL(req.url, "http://localhost");
   const route = trimJson(pathname);
 
@@ -203,15 +207,33 @@ const server = http.createServer(async (req, res) => {
 
   // /api/firm/<id>.json, plus the older /api/firm?id=<id> form.
   if (route === "/api/firm" || route.startsWith("/api/firm/")) {
-    const id = route.startsWith("/api/firm/")
-      ? decodeURIComponent(route.slice("/api/firm/".length))
-      : new URL(req.url, "http://localhost").searchParams.get("id");
+    let id;
+    try {
+      id = route.startsWith("/api/firm/")
+        ? decodeURIComponent(route.slice("/api/firm/".length))
+        : new URL(req.url, "http://localhost").searchParams.get("id");
+    } catch {
+      return sendJson(res, 400, { error: "Bad request" });
+    }
     const payload = firmPayload(await readResults(), id, await describedIds());
     if (!payload) return sendJson(res, 404, { error: "No scraped data for that firm yet" });
     return sendJson(res, 200, payload);
   }
 
   return serveStatic(req, res);
+}
+
+// A rejected async handler must not become an unhandled rejection that stops the
+// dev server. Keep the response generic; log the underlying error locally.
+const server = http.createServer((req, res) => {
+  handleRequest(req, res).catch((err) => {
+    console.error("request:", err);
+    if (res.headersSent) {
+      res.destroy();
+      return;
+    }
+    sendJson(res, 500, { error: "Something went wrong. Please try again." });
+  });
 });
 
 // This machine only. Bound to every interface, anyone on the same network could use
