@@ -184,8 +184,13 @@ const broken = (slug, failures) => company(slug, { lastError: "HTTP 500", consec
 
 test("the command in an issue keeps an odd board id in one argument", () => {
   const body = (slug) => issueBody(health(stateWith(broken(slug, 5)))[0]);
-  assert.match(body("Resolve AI"), /--id 'ashby:Resolve AI'` on the saved state/);
-  assert.match(body("o'x; id"), /--id 'ashby:o'\\''x; id'` on the saved state/);
+  const command = (id, fence = "```") =>
+    `\n${fence}sh\nnode scripts/companies.js add <careers-or-board-url> --website <website> --id '${id}'\n${fence}\n`;
+  assert.ok(body("Resolve AI").includes(command("ashby:Resolve AI")));
+  assert.ok(body("o'x; id").includes(command("ashby:o'\\''x; id")));
+  assert.ok(body("two  spaces | a `tick`").includes(command("ashby:two  spaces | a `tick`")));
+  assert.ok(body("x".repeat(300)).includes(command(`ashby:${"x".repeat(300)}`)));
+  assert.ok(body("a ```` b").includes(command("ashby:a ```` b", "`````")));
 });
 
 test("an issue closed as not planned stays closed", async () => {

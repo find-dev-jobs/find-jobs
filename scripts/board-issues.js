@@ -20,14 +20,21 @@ function boardOf(issue) {
   return m && decodeURIComponent(m[1]);
 }
 
+// Unlike code(), this changes nothing in the text: the command has to work as it is.
+function block(command) {
+  const fence = "`".repeat(Math.max(3, ...(command.match(/`+/g) || []).map((run) => run.length + 1)));
+  return `${fence}sh\n${command}\n${fence}`;
+}
+
 function howToFix(board) {
   if (board.kind === "company") {
     // An id can hold a space or a quote: it comes from the address of the board.
     const id = `'${board.companyId.replaceAll("'", "'\\''")}'`;
-    return "Find where the company lists its jobs today and post the link here. A maintainer can then run " +
-      `${code(`node scripts/companies.js add <careers-or-board-url> --website <website> --id ${id}`)} ` +
-      "on the saved state of the scheduled runs, as `docs/operations.md` says under \"When a board breaks\". " +
-      "If the board still opens in a browser, its format may have changed: the adapters are in `scraper/ats.js`.";
+    return "Find where the company lists its jobs today and post the link here. " +
+      "If the board still opens in a browser, its format may have changed: the adapters are in `scraper/ats.js`.\n\n" +
+      "With the new link, a maintainer can run this on the saved state of the scheduled runs, " +
+      "as `docs/operations.md` says under \"When a board breaks\":\n\n" +
+      block(`node scripts/companies.js add <careers-or-board-url> --website <website> --id ${id}`);
   }
   return board.id.startsWith("portfolio:")
     ? "Open the page in a browser. If it has moved, correct its address in `scraper/india.js`; if it has changed, `scraper/portfolio.js` reads it."
