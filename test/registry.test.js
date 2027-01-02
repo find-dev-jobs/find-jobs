@@ -270,6 +270,58 @@ test("an explicit correction never selects another company's board or guesses an
   assert.equal(other.meta.domain, "other.test");
 });
 
+test("add skips another employer's board on a careers page without confirming or crediting it", async () => {
+  const { addCompany } = require("../scripts/companies");
+  const state = emptyState(), otherUrl = "https://jobs.lever.co/other";
+  const other = observeCompany(state, { company: "Elsewhere", url: otherUrl, domain: "elsewhere.test" }, { now: initial });
+  observeCompany(state, { company: "Elsewhere", url: otherUrl, domain: "wrong.test" }, { now: initial, firmId: "vc" });
+  const before = structuredClone(other), checked = [];
+  const co = await addCompany(state, "https://acme.test/careers", { "--name": "Acme", "--website": "acme.test" }, now, {
+    resolve: (target) => resolveCareers(target, { read: async (url) => ({
+      url, html: `<a href="${otherUrl}">Partner</a><a href="${job().url}">Jobs</a>`,
+    }) }),
+    fetchOne: async ({ key }) => { checked.push(key); return { ok: true, jobs: [] }; },
+  });
+  assert.deepEqual(state.companies[other.id], before);
+  assert.deepEqual(checked, ["ashby:acme"]);
+  assert.equal(state.companies[co.id].key, "ashby:acme");
+  assert.equal(co.meta.domain, "acme.test");
+});
+
+test("a verified board correction updates cached portfolio sites without reviving the old board", async () => {
+  const { addCompany } = require("../scripts/companies");
+  const state = seeded(), co = state.companies["ashby:acme"];
+  const site = { website: "acme.test", name: "Acme", firms: ["vc"], key: co.key, careersUrl: job().url, lastSeenAt: initial };
+  const otherUrl = "https://jobs.ashbyhq.com/subsidiary";
+  const other = observeCompany(state, job({ url: otherUrl }), { now: initial, firmId: "vc" });
+  const sibling = { ...site, website: "jobs.acme.test", key: other.key, careersUrl: otherUrl };
+  state.portfolio = { firms: {}, sites: { "acme.test": site, "jobs.acme.test": sibling } };
+  const url = "https://jobs.lever.co/acme-new";
+  const correct = (result) => addCompany(state, url, { "--id": co.id, "--website": "right.test" }, now, {
+    resolve: async () => assert.fail("an explicit board does not need discovery"),
+    fetchOne: async () => result,
+  });
+  const jobs = structuredClone(co.lastJobs);
+  await correct({ ok: false, reason: "timeout" });
+  assert.equal(site.key, "ashby:acme");
+  assert.equal(site.careersUrl, job().url);
+  assert.deepEqual(co.lastJobs, jobs);
+  assert.equal(co.repairError, "timeout");
+  await correct({ ok: true, jobs: [] });
+  assert.equal(co.key, "lever:acme-new");
+  assert.equal(co.repairError, null);
+  assert.equal(site.key, co.key);
+  assert.equal(site.careersUrl, url);
+  assert.equal(site.lastSeenAt, initial);
+  assert.equal(sibling.key, "ashby:subsidiary");
+  assert.equal(sibling.careersUrl, otherUrl);
+  assert.deepEqual(co.boardHistory, [{ key: "ashby:acme", changedAt: now }]);
+  const replay = await discoverPortfolios(state, { now, portfolios: {}, resolveLimit: 0 });
+  assert.equal(replay.admitted, 0);
+  assert.deepEqual(Object.keys(state.companies), [co.id, other.id]);
+  assert.equal(co.domainConflicts, undefined);
+});
+
 test("a company subdomain agrees, but a lookalike suffix does not", () => {
   const state = seeded(), co = state.companies["ashby:acme"];
   co.careersUrl = null;
@@ -414,6 +466,8 @@ test("repair starts on the third failure, validates a replacement and retains hi
   const co = state.companies["ashby:acme"];
   co.consecutiveFailures = 2;
   co.careersUrl = "https://acme.test/careers";
+  const site = { website: "acme.test", name: "Acme", firms: ["vc"], key: co.key, careersUrl: job().url };
+  state.portfolio = { firms: {}, sites: { "acme.test": site } };
   observeCompany(state, job({ domain: "other.test" }), { now, firmId: "vc" });
   let checked;
   await refreshRegistry(state, () => {}, options({
@@ -428,6 +482,8 @@ test("repair starts on the third failure, validates a replacement and retains hi
   assert.equal(co.lastJobs.length, 0);
   assert.equal(co.consecutiveFailures, 0);
   assert.equal(co.boardHistory[0].key, "ashby:acme");
+  assert.equal(site.key, checked);
+  assert.equal(site.careersUrl, co.careersUrl);
 });
 
 test("failed replacement cannot overwrite jobs and repair has a weekly cooldown", async () => {

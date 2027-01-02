@@ -86,6 +86,9 @@ a filtered list can be shared; saved filters can be shared as a `?f=` link.
    a conflict. Check the domain and board of each match, then pass `--id <company-id>`
    to `add`. The command saves the supplied URL for retry. A replacement board must
    return a successful response before it replaces the saved board and jobs.
+   Links to boards owned by other companies are skipped. To correct one of those
+   companies, supply its board URL or ID directly. After a verified board change,
+   cached portfolio sites follow the new board and retain their observation dates.
    A fresh listing can reopen a conflict. Replaying the same cached listing cannot.
    For scheduled runs, pause scheduling and let any active run finish before running
    `node scripts/scraper-state.js restore`. Review and correct that snapshot locally,

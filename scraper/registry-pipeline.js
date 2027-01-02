@@ -117,6 +117,23 @@ function recordSuccess(co, result, now, previousJobs = co.lastJobs) {
   markVerified(co, now);
 }
 
+// Keep cached portfolio links in sync with a verified board change. Otherwise
+// the next discovery run can admit the retired board as a separate company.
+function recordBoardSuccess(state, co, candidate, result, now) {
+  const key = `${candidate.ats}:${candidate.slug}`;
+  if (co.key && co.key !== key) {
+    (co.boardHistory ||= []).push({ key: co.key, changedAt: now });
+    for (const site of Object.values(state.portfolio?.sites || {})) {
+      if (site.key !== co.key) continue;
+      site.key = key;
+      site.careersUrl = candidate.url;
+    }
+  }
+  co.ats = candidate.ats; co.slug = candidate.slug; co.key = key; co.careersUrl = candidate.url;
+  recordSuccess(co, result, now);
+  co.repairError = null;
+}
+
 function markVerified(co, now) {
   co.lastSuccessAt = now;
   co.lastAtsSuccessAt = now;
@@ -273,11 +290,8 @@ async function refreshRegistry(state, onEvent = () => {}, options = {}) {
             for (const conflict of existing.domainConflicts || []) recordDomainConflict(co, conflict);
             delete state.companies[existing.id];
           }
-          co.boardHistory = [...(co.boardHistory || []), ...(co.key ? [{ key: co.key, changedAt: now }] : [])];
-          co.ats = candidate.ats; co.slug = candidate.slug; co.key = key; co.careersUrl = candidate.url;
-          recordSuccess(co, result, now);
+          recordBoardSuccess(state, co, candidate, result, now);
           repair.resolved++;
-          co.repairError = null;
           return;
         }
         co.repairError = reason;
@@ -347,4 +361,4 @@ async function refreshRegistry(state, onEvent = () => {}, options = {}) {
   onEvent("done", { scrapedAt: now, enrichment: results.enrichment, discovery, repair });
   return results;
 }
-module.exports = { refreshRegistry, recordSuccess, hqOf };
+module.exports = { refreshRegistry, recordSuccess, recordBoardSuccess, hqOf };
