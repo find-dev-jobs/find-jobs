@@ -130,10 +130,12 @@ function signedIn(account) {
   set({ account, signInOpen: account ? false : state.signInOpen, error: "" });
 }
 
+const SIGN_OUT_WAIT = 3000;
 export async function signOut() {
   turn++;
-  // A job saved a moment ago may still be waiting to go up, and is about to be cleared.
-  await sendPending();
+  // A job saved a moment ago may not have reached the account yet, and is about to be
+  // cleared. Only so long, though: on a shared computer signing out must always work.
+  await Promise.race([sendPending(), new Promise((resolve) => setTimeout(resolve, SIGN_OUT_WAIT))]);
   try { await call("/auth/logout", json("POST", {})); } catch { /* the cookie is cleared either way */ }
   cancelPending();
   clearRecords();
@@ -170,6 +172,10 @@ function claimRecords(id) {
     cancelPending();
     clearRecords();
   }
+  if (setRecordsOwner(id)) return;
+  // Storage is full. Unmarked, the account's records would pass for a visitor's on the
+  // next visit, so they make room for the marker; the account's copy is on the server.
+  clearRecords();
   setRecordsOwner(id);
 }
 
@@ -186,32 +192,46 @@ function applySync(sync) {
   }
 }
 
-// Changes waiting to be copied to the account: path -> { timer, send }.
-const pending = new Map();
+// Changes the account does not have yet: path -> { timer, send }. One stays here until
+// its upload succeeds; a failed one goes again with the next change, or at sign-out.
+const unsent = new Map();
+const uploading = new Set();
 let seenBatch = {};
+let uploads = new AbortController();
 
-function sendSoon(path, ms, send) {
-  if (pending.has(path)) clearTimeout(pending.get(path).timer);
-  const timer = setTimeout(() => { pending.delete(path); send().catch(() => { /* the next page load reconciles */ }); }, ms);
-  pending.set(path, { timer, send });
+function sendNow(path) {
+  const change = unsent.get(path);
+  clearTimeout(change.timer);
+  const upload = change.send(uploads.signal)
+    .then(() => { if (unsent.get(path) === change) unsent.delete(path); }, () => { /* still unsent */ })
+    .finally(() => uploading.delete(upload));
+  uploading.add(upload);
+  return upload;
 }
+function sendSoon(path, ms, send) {
+  if (unsent.has(path)) clearTimeout(unsent.get(path).timer);
+  unsent.set(path, { send, timer: setTimeout(() => sendNow(path), ms) });
+}
+// Stops uploads under way too: the browser would send one still queued with whatever
+// session cookie it has by then.
 function cancelPending() {
-  pending.forEach(({ timer }) => clearTimeout(timer));
-  pending.clear();
+  unsent.forEach(({ timer }) => clearTimeout(timer));
+  unsent.clear();
   seenBatch = {};
+  uploads.abort();
+  uploads = new AbortController();
 }
 async function sendPending() {
-  const sends = [...pending.values()].map(({ timer, send }) => { clearTimeout(timer); return send(); });
-  pending.clear();
-  await Promise.allSettled(sends);
+  await Promise.all(uploading);
+  await Promise.all([...unsent.keys()].map(sendNow));
 }
 
-const sendSaved = () => call("/sync/saved", json("PUT", { items: savedItems() }));
-const sendFilters = () => call("/sync/filters", json("PUT", { items: presets.all() }));
-function sendSeen() {
-  const seen = seenBatch;
-  seenBatch = {};
-  return call("/sync/seen", json("POST", { seen }));
+const sendSaved = (signal) => call("/sync/saved", { ...json("PUT", { items: savedItems() }), signal });
+const sendFilters = (signal) => call("/sync/filters", { ...json("PUT", { items: presets.all() }), signal });
+async function sendSeen(signal) {
+  const batch = seenBatch, sent = { ...batch };
+  await call("/sync/seen", { ...json("POST", { seen: sent }), signal });
+  for (const id of Object.keys(sent)) delete batch[id];
 }
 
 if (typeof window !== "undefined") {
@@ -231,7 +251,8 @@ if (typeof window !== "undefined") {
   // Another tab signed in or out. The session cookie is shared, so anything waiting
   // here would go to whoever is signed in now: drop it, and ask the server who that is.
   onOwnerChangedElsewhere((owner) => {
-    if (!started || owner === (state.account ? state.account.id : null)) return;
+    // While a page is still finding out who is signed in, its answers may be out of date.
+    if (!started || (!loading && owner === (state.account ? state.account.id : null))) return;
     cancelPending();
     set({ account: null });
     started = load();
@@ -246,7 +267,12 @@ export function start() {
   if (!started) started = load();
   return started;
 }
+let loading = 0;
 async function load() {
+  loading++;
+  try { return await loadAccount(); } finally { loading--; }
+}
+async function loadAccount() {
   const mine = ++turn;
   let account = null, answered = false;
   try {
@@ -263,10 +289,12 @@ async function load() {
     try {
       const sync = await call("/sync");
       if (mine !== turn) return state.account;
+      // Another tab signed out a moment ago, and its event has not arrived yet.
+      if (recordsOwner() !== account.id) return load();
       applySync(sync);
       // First load after this browser saved filters or jobs while the account had none.
-      if (sync.filters === null && presets.all().length) sendFilters().catch(() => {});
-      if (sync.saved === null && savedItems().length) sendSaved().catch(() => {});
+      if (sync.filters === null && presets.all().length) sendSoon("/sync/filters", 0, sendFilters);
+      if (sync.saved === null && savedItems().length) sendSoon("/sync/saved", 0, sendSaved);
     } catch { /* history sync is a convenience; the page works without it */ }
     if (mine !== turn) return state.account;
   } else if (answered && recordsOwner()) {

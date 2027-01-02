@@ -9,6 +9,7 @@ function read() {
 }
 
 let owner = read();
+let stored = true; // false once the marker could not be written: this page's copy counts
 const listeners = new Set();
 
 if (typeof window !== "undefined") {
@@ -23,13 +24,19 @@ if (typeof window !== "undefined") {
   addEventListener("pageshow", (e) => { if (e.persisted && read() !== owner) location.reload(); });
 }
 
-export const recordsOwner = () => owner;
+// Read afresh, as another tab may have changed it a moment ago.
+export const recordsOwner = () => (stored ? read() : owner);
 
+/** Returns false when the marker could not be stored, so a later visit would not see it. */
 export function setRecordsOwner(id) {
   owner = id || null;
   try {
     if (owner) localStorage.setItem(KEY, owner); else localStorage.removeItem(KEY);
-  } catch { /* private mode: this page view only, as the records are */ }
+    stored = true;
+  } catch {
+    stored = false;
+  }
+  return stored;
 }
 
 /** Hear another tab sign in or out. */

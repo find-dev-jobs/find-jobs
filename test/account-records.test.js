@@ -37,22 +37,34 @@ function browser() {
   const data = {};
   const accounts = {}; // id -> { seen, filters, saved }
   const calls = [];
-  let session = null, pages = 0, down = false;
+  const held = {}; // route -> { answered, until }
+  const failing = new Set();
+  let session = null, pages = 0, down = false, quota = Infinity;
   const of = (id) => (accounts[id] ||= { seen: {}, filters: null, saved: null });
   const union = (stored, local) => (local && local.length
     ? [...(stored || []), ...local.filter((x) => !(stored || []).some((s) => s.id === x.id))] : stored);
 
   globalThis.localStorage = {
     getItem: (k) => (k in data ? data[k] : null),
-    setItem: (k, v) => { data[k] = String(v); },
+    setItem: (k, v) => {
+      if (Object.values({ ...data, [k]: String(v) }).join("").length > quota) throw new Error("Storage is full");
+      data[k] = String(v);
+    },
     removeItem: (k) => { delete data[k]; },
   };
   globalThis.fetch = async (url, init = {}) => {
+    const hold = held[String(url).replace(/^api/, "")];
+    if (!hold) return serve(url, init);
+    const answer = hold.answered ? await serve(url, init) : null;
+    await Promise.race([hold.until, new Promise((_, no) => init.signal?.addEventListener("abort", () => no(init.signal.reason)))]);
+    return answer || serve(url, init);
+  };
+  const serve = async (url, init) => {
     const route = String(url).replace(/^api/, "");
     const body = init.body ? JSON.parse(init.body) : null;
     calls.push({ route, body, session });
     const answer = (value, status = 200) => new Response(JSON.stringify(value), { status });
-    if (down) return answer({ error: "Unavailable" }, 503);
+    if (down || failing.has(route)) return answer({ error: "Unavailable" }, 503);
     if (route === "/auth/config") return answer({ clientId: "client" });
     if (route === "/auth/me") return answer({ account: session && { id: session, name: session } });
     if (route === "/auth/logout") { session = null; return answer({ ok: true }); }
@@ -76,9 +88,17 @@ function browser() {
   return {
     data, of, calls,
     setDown: (v) => { down = v; },
+    fail: (route, on) => { if (on) failing.add(route); else failing.delete(route); },
+    fillStorage: () => { quota = Object.values(data).join("").length; },
+    // Keeps a route waiting, before the server sees the request or after it answered.
+    hold(route, { answered = false } = {}) {
+      let release;
+      held[route] = { answered, until: new Promise((resolve) => { release = resolve; }) };
+      return () => { delete held[route]; release(); };
+    },
     endSession: () => { session = null; },
     switchSession: (id) => { session = id; },
-    async open() {
+    async open({ wait: ready = true } = {}) {
       closePage();
       const events = new EventTarget();
       let credential = null, reloads = 0;
@@ -99,8 +119,8 @@ function browser() {
       const { saved, savedItems } = await import(LIB + "saved.js" + q);
       const { presets } = await import(LIB + "presets.js" + q);
       const { seenStore } = await import(LIB + "seen.js" + q);
-      await auth.start();
-      await auth.renderGoogleButton({ isConnected: true });
+      const started = auth.start();
+      if (ready) { await started; await auth.renderGoogleButton({ isConnected: true }); }
       return {
         auth, presets, seenStore,
         reloads: () => reloads,
@@ -214,4 +234,88 @@ test("a page brought back by the Back button reloads if the account changed mean
   delete b.data["find-jobs-records-owner"];
   page.fire("pageshow", { persisted: true });
   assert.equal(page.reloads(), 1);
+});
+
+test("signing out waits for an upload already on its way", async () => {
+  const b = browser();
+  const page = await b.open();
+  await page.signIn("A");
+  const release = b.hold("/sync/saved");
+  page.use("jobA1");
+  await wait(700); // the saved list has left, and has not arrived
+  const out = page.auth.signOut();
+  await wait(20);
+  assert.ok(!b.calls.some((c) => c.route === "/auth/logout"));
+  release();
+  await out;
+  assert.deepEqual(onServer(b.of("A")), all("jobA1"));
+});
+
+test("signing out sends again what failed to go up before", async () => {
+  const b = browser();
+  const page = await b.open();
+  await page.signIn("A");
+  for (const r of ["/sync/saved", "/sync/filters", "/sync/seen"]) b.fail(r, true);
+  page.use("jobA1");
+  await wait(1700);
+  for (const r of ["/sync/saved", "/sync/filters", "/sync/seen"]) b.fail(r, false);
+  await page.auth.signOut();
+  assert.deepEqual(onServer(b.of("A")), all("jobA1"));
+});
+
+test("a stuck or failing upload does not stop anyone signing out", async () => {
+  const b = browser();
+  const page = await b.open();
+  await page.signIn("A");
+  b.hold("/sync/saved");
+  b.fail("/sync/filters", true);
+  page.use("jobA1");
+  await page.auth.signOut();
+  assert.equal(page.auth.currentAccount(), null);
+  assert.deepEqual(page.records(), all());
+  await page.signIn("B");
+  assert.deepEqual(onServer(b.of("B")), all());
+});
+
+for (const [route, event] of [["/auth/me", true], ["/sync", true], ["/sync", false]]) {
+  test(`another tab signing out while ${route} loads${event ? "" : ", before its event arrives,"} leaves nothing behind`, async () => {
+    const b = browser();
+    const first = await b.open();
+    await first.signIn("A");
+    first.use("jobA1");
+    await first.auth.signOut();
+    await first.signIn("A");
+
+    const release = b.hold(route, { answered: true });
+    const page = await b.open({ wait: false });
+    await wait(20);
+    // The other tab's sign-out.
+    b.endSession();
+    Object.assign(b.data, { "find-jobs-saved": "[]", "vc-directory-filters": "[]", "vc-directory-seen": "{}" });
+    delete b.data["find-jobs-records-owner"];
+    const tell = () => ["find-jobs-saved", "vc-directory-filters", "vc-directory-seen", "find-jobs-records-owner"]
+      .forEach((key) => page.fire("storage", { key }));
+    if (event) tell();
+    release();
+    await wait(50);
+    if (!event) tell();
+    await wait(20);
+    assert.equal(page.auth.currentAccount(), null);
+    assert.deepEqual(page.records(), all());
+    assert.ok(!JSON.stringify(b.data).includes("jobA1"));
+    assert.equal(b.data["find-jobs-records-owner"], undefined);
+  });
+}
+
+test("with storage full, an account's records still never pass for a visitor's", async () => {
+  const b = browser();
+  const first = await b.open();
+  first.use("jobA1");
+  b.fillStorage();
+  await first.signIn("A");
+  assert.deepEqual(first.records(), all("jobA1"));
+  b.endSession();
+  const next = await b.open();
+  await next.signIn("B");
+  assert.deepEqual(onServer(b.of("B")), all());
 });
