@@ -142,17 +142,20 @@ const signingOut = {
   get() { try { return localStorage.getItem(SIGNING_OUT) === "1"; } catch { return false; } },
   set(on) { try { if (on) localStorage.setItem(SIGNING_OUT, "1"); else localStorage.removeItem(SIGNING_OUT); } catch { /* this visit only */ } },
 };
+const END_SESSION_WAIT = 10000;
 async function endSession() {
   signingOut.set(true);
+  const signal = AbortSignal.timeout(END_SESSION_WAIT); // for its turn and the request together
   await oneAtATime(async () => {
     if (!signingOut.get() && !state.account) return; // somebody signed in while this waited
-    await call("/auth/logout", { ...json("POST", {}), signal: AbortSignal.timeout(10000) });
+    await call("/auth/logout", { ...json("POST", {}), signal });
     signingOut.set(false);
-  });
+  }, signal);
 }
 // Across tabs, as they share the cookie: a slow logout's answer must not arrive after a
 // newer sign-in's and take its cookie away.
-const oneAtATime = (fn) => (navigator.locks ? navigator.locks.request("find-jobs-session", fn) : fn());
+// `signal` gives up a turn that has not come yet, so it never runs later.
+const oneAtATime = (fn, signal) => (navigator.locks ? navigator.locks.request("find-jobs-session", signal ? { signal } : {}, fn) : fn());
 
 const SIGN_OUT_WAIT = 3000;
 export async function signOut() {

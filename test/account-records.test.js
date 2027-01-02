@@ -385,33 +385,58 @@ test("signing out offline with storage full is still finished later", async () =
   assert.deepEqual(next.records(), all());
 });
 
-test("a sign-in waits for another tab's late logout", async () => {
-  // One lock for every tab, as the browser's own.
+// One lock for every tab, as the browser's own; a signal gives up a turn not yet begun.
+async function withLocks(run) {
   let last = Promise.resolve();
   const before = Object.getOwnPropertyDescriptor(navigator, "locks");
   Object.defineProperty(navigator, "locks", { configurable: true, value: {
-    request: (_, fn) => { const run = last.then(fn); last = run.catch(() => {}); return run; },
+    request(_, { signal }, fn) {
+      let begun = false;
+      const turn = last.then(() => { if (signal?.aborted) throw signal.reason; begun = true; return fn(); });
+      last = turn.catch(() => {});
+      return Promise.race([turn, new Promise((_, no) => signal?.addEventListener("abort", () => { if (!begun) no(signal.reason); }))]);
+    },
   } });
-  try {
-    const b = browser();
-    const first = await b.open();
-    await first.signIn("A");
-    b.fail("/auth/logout", true);
-    await first.auth.signOut();
-    b.fail("/auth/logout", false);
-    const release = b.hold("/auth/logout");
-    await b.open({ wait: false }); // the other tab, finishing the sign-out
-    await wait(20);
-    const signedIn = first.signIn("B");
-    await wait(20);
-    assert.ok(!b.calls.some((c) => c.body?.credential === "B"), "held back");
-    release();
-    await signedIn;
-    assert.equal((await b.open()).auth.currentAccount().id, "B");
-  } finally {
+  try { await run(); } finally {
     if (before) Object.defineProperty(navigator, "locks", before); else delete navigator.locks;
   }
-});
+}
+
+test("a sign-in waits for another tab's late logout", () => withLocks(async () => {
+  const b = browser();
+  const first = await b.open();
+  await first.signIn("A");
+  b.fail("/auth/logout", true);
+  await first.auth.signOut();
+  b.fail("/auth/logout", false);
+  const release = b.hold("/auth/logout");
+  await b.open({ wait: false }); // the other tab, finishing the sign-out
+  await wait(20);
+  const signedIn = first.signIn("B");
+  await wait(20);
+  assert.ok(!b.calls.some((c) => c.body?.credential === "B"), "held back");
+  release();
+  await signedIn;
+  assert.equal((await b.open()).auth.currentAccount().id, "B");
+}));
+
+test("a sign-in stuck in another tab does not stop anyone signing out", () => withLocks(async () => {
+  const b = browser();
+  const page = await b.open();
+  await page.signIn("A");
+  const stuck = b.hold("/auth/google");
+  page.signIn("B"); // stands in for the other tab, holding the lock
+  await wait(20);
+  const timeout = AbortSignal.timeout;
+  AbortSignal.timeout = () => timeout.call(AbortSignal, 50); // not the full ten seconds
+  try { await page.auth.signOut(); } finally { AbortSignal.timeout = timeout; }
+  assert.equal(page.auth.currentAccount(), null);
+  assert.deepEqual(page.records(), all());
+  stuck();
+  await wait(20);
+  assert.ok(!b.calls.some((c) => c.route === "/auth/logout"), "the abandoned sign-out never runs later");
+  assert.equal(page.auth.currentAccount().id, "B");
+}));
 
 test("a late answer for A does not clear B's records, signed in from another tab", async () => {
   const b = browser();
