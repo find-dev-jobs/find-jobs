@@ -95,10 +95,17 @@ export async function renderGoogleButton(el, options) {
 }
 
 // ---- signing in and out -------------------------------------------------------
+// Sign-in and sign-out requests take turns, so the page ends in the same state as the session.
+let lastRequest = Promise.resolve();
+const inTurn = (request) => (lastRequest = lastRequest.then(request, request));
+
 let signingIn = false;
 async function onCredential(credential) {
   if (signingIn) return;
   signingIn = true;
+  return inTurn(() => sendCredential(credential));
+}
+async function sendCredential(credential) {
   try {
     const r = await call("/auth/google", json("POST", {
       credential,
@@ -119,7 +126,7 @@ async function onCredential(credential) {
 
 function signedIn(account) {
   if (account && account.name) adoptName(account.name);
-  set({ account, signInOpen: account ? false : state.signInOpen, error: "", signingOut: false, signOutError: "" });
+  set({ account, signInOpen: account ? false : state.signInOpen, error: "", signingOut: signingOutInFlight, signOutError: "" });
 }
 
 let signingOutInFlight = false;
@@ -127,6 +134,9 @@ export async function signOut() {
   if (signingOutInFlight) return false;
   signingOutInFlight = true;
   set({ signingOut: true, signOutError: "" });
+  return inTurn(sendSignOut);
+}
+async function sendSignOut() {
   try {
     await call("/auth/logout", json("POST", {}), "Could not sign out right now. Please try again.");
     try { if (typeof window !== "undefined" && window.google && window.google.accounts) window.google.accounts.id.disableAutoSelect(); } catch { /* fine */ }
@@ -135,7 +145,8 @@ export async function signOut() {
   } catch (err) {
     set({
       signingOut: false,
-      signOutError: (err && err.message) || "Could not sign out right now. Please try again.",
+      // Without a status the request itself failed, and the message is the browser's own.
+      signOutError: (err && err.status && err.message) || "Could not sign out right now. Please try again.",
     });
     return false;
   } finally {

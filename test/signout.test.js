@@ -87,16 +87,15 @@ test("POST /api/auth/logout still clears cookie when session delete fails, while
   assert.match(headers["set-cookie"], /Max-Age=0/);
 });
 
-test("web/src/lib/auth.js signOut keeps account on failure and signs out after retry succeeds", async () => {
+function loadAuth(fetch) {
   const src = fs.readFileSync(require.resolve("../web/src/lib/auth.js"), "utf8");
   const transformed = src
     .replace(/^import .*$/gm, "")
     .replace(/export\s+async\s+function\s+/g, "async function ")
     .replace(/export\s+function\s+/g, "function ")
     .replace(/export\s+const\s+/g, "const ")
-    + "\nmodule.exports = { signOut, requestResumeSignIn, currentAccount, clearSignOutError, getState: () => state, signedIn };\n";
+    + "\nmodule.exports = { signOut, requestResumeSignIn, currentAccount, clearSignOutError, getState: () => state, signedIn, onCredential };\n";
 
-  const nextResponses = [];
   const sandbox = {
     useSyncExternalStore: (_sub, snap) => snap(),
     seenStore: { all: () => ({}), merge: () => {} },
@@ -105,23 +104,28 @@ test("web/src/lib/auth.js signOut keeps account on failure and signs out after r
     savedItems: () => [],
     adoptName: () => {},
     visitorId: () => "v1",
-    fetch: async (url) => {
-      const next = nextResponses.shift();
-      if (!next) throw new Error("unexpected fetch: " + url);
-      if (next.networkError) throw new Error(next.networkError);
-      return {
-        ok: next.status >= 200 && next.status < 300,
-        status: next.status,
-        json: async () => next.body,
-      };
-    },
+    fetch,
     URLSearchParams,
     setTimeout,
     clearTimeout,
     module: { exports: {} },
   };
   vm.runInNewContext(transformed, sandbox);
-  const auth = sandbox.module.exports;
+  return sandbox.module.exports;
+}
+
+test("web/src/lib/auth.js signOut keeps account on failure and signs out after retry succeeds", async () => {
+  const nextResponses = [];
+  const auth = loadAuth(async (url) => {
+    const next = nextResponses.shift();
+    if (!next) throw new Error("unexpected fetch: " + url);
+    if (next.networkError) throw new Error(next.networkError);
+    return {
+      ok: next.status >= 200 && next.status < 300,
+      status: next.status,
+      json: async () => next.body,
+    };
+  });
 
   const acct = { id: "u1", email: "dev@example.com", name: "Dev" };
   auth.signedIn(acct);
@@ -147,4 +151,48 @@ test("web/src/lib/auth.js signOut keeps account on failure and signs out after r
   assert.equal(auth.currentAccount(), null);
   assert.equal(auth.getState().signingOut, false);
   assert.equal(auth.getState().signOutError, "");
+});
+
+test("web/src/lib/auth.js signOut shows its own message when the request never reaches the server", async () => {
+  const auth = loadAuth(async () => { throw new TypeError("Failed to fetch"); });
+  auth.signedIn({ id: "u1" });
+
+  assert.equal(await auth.signOut(), false);
+  assert.equal(auth.getState().signOutError, "Could not sign out right now. Please try again.");
+});
+
+test("web/src/lib/auth.js sign-in and sign-out wait for each other", async () => {
+  const pending = [];
+  const auth = loadAuth((url) => new Promise((resolve) => {
+    pending.push({ url, reply: (body) => resolve({ ok: true, status: 200, json: async () => body }) });
+  }));
+  const settle = () => new Promise((resolve) => setImmediate(resolve));
+  auth.signedIn({ id: "old" });
+
+  // Sign-out asked for during a sign-in: it is sent after the sign-in, and wins
+  const signIn = auth.onCredential("cred");
+  const signOut = auth.signOut();
+  await settle();
+  assert.deepEqual(pending.map((p) => p.url), ["api/auth/google"]);
+  pending.shift().reply({ account: { id: "new" } });
+  await signIn;
+  await settle();
+  assert.equal(auth.getState().signingOut, true);
+  assert.deepEqual(pending.map((p) => p.url), ["api/auth/logout"]);
+  pending.shift().reply({ ok: true });
+  assert.equal(await signOut, true);
+  assert.equal(auth.currentAccount(), null);
+
+  // Sign-in asked for during a sign-out: it is sent after the sign-out, and wins
+  auth.signedIn({ id: "old" });
+  const signOutFirst = auth.signOut();
+  const signInLater = auth.onCredential("cred");
+  await settle();
+  assert.deepEqual(pending.map((p) => p.url), ["api/auth/logout"]);
+  pending.shift().reply({ ok: true });
+  await signOutFirst;
+  await settle();
+  pending.shift().reply({ account: { id: "new" } });
+  await signInLater;
+  assert.equal(auth.currentAccount().id, "new");
 });
