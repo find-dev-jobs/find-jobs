@@ -319,3 +319,51 @@ test("with storage full, an account's records still never pass for a visitor's",
   await next.signIn("B");
   assert.deepEqual(onServer(b.of("B")), all());
 });
+
+test("signing out offline is finished by the next page load", async () => {
+  const b = browser();
+  const first = await b.open();
+  await first.signIn("A");
+  first.use("jobA1");
+  await wait(1700); // on the account
+  b.fail("/auth/logout", true);
+  await first.auth.signOut();
+
+  const still = await b.open(); // the server still cannot be told
+  assert.equal(still.auth.currentAccount(), null);
+  assert.deepEqual(still.records(), all());
+  b.fail("/auth/logout", false);
+  const next = await b.open();
+  assert.equal(next.auth.currentAccount(), null);
+  assert.ok(b.calls.at(-1).route === "/auth/me" && b.calls.at(-1).session === null, "the session is over");
+  await next.signIn("A");
+  assert.equal((await b.open()).auth.currentAccount().id, "A", "signing in again sticks");
+});
+
+test("with storage full, records the account has no copy of still reach it", async () => {
+  const b = browser();
+  (await b.open()).use("jobA1");
+  b.switchSession("A"); // signed in before this browser kept track of whose records it holds
+  b.fillStorage();
+  const page = await b.open();
+  assert.deepEqual(page.records(), all("jobA1"));
+  await wait(50);
+  assert.deepEqual(onServer(b.of("A")).saved, ["jobA1"]);
+  assert.deepEqual(onServer(b.of("A")).filters, ["jobA1"]);
+});
+
+test("a session that ends between /auth/me and /sync leaves the page signed out", async () => {
+  const b = browser();
+  const first = await b.open();
+  await first.signIn("A");
+  first.use("jobA1");
+  const release = b.hold("/sync");
+  const page = await b.open({ wait: false });
+  await wait(20);
+  b.endSession();
+  release();
+  await wait(50);
+  assert.equal(page.auth.currentAccount(), null);
+  assert.deepEqual(page.records(), all());
+  assert.equal(b.data["find-jobs-records-owner"], undefined);
+});

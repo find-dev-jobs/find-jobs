@@ -114,6 +114,7 @@ async function onCredential(credential) {
     const local = recordsOwner() ? {} : { seen: seenStore.all(), filters: presets.all(), saved: savedItems() };
     const r = await call("/auth/google", json("POST", { credential, visitor: visitorId(), ...local }));
     turn++;
+    signingOut.set(false);
     claimRecords(r.account.id);
     applySync(r.sync);
     signedIn(r.account);
@@ -130,13 +131,27 @@ function signedIn(account) {
   set({ account, signInOpen: account ? false : state.signInOpen, error: "" });
 }
 
+// Only the server can end a session (the page cannot touch its cookie), so a sign-out it
+// has not confirmed is remembered, and finished by the next page load. Until then the
+// browser counts as signed out.
+const SIGNING_OUT = "find-jobs-signing-out";
+const signingOut = {
+  get() { try { return localStorage.getItem(SIGNING_OUT) === "1"; } catch { return false; } },
+  set(on) { try { if (on) localStorage.setItem(SIGNING_OUT, "1"); else localStorage.removeItem(SIGNING_OUT); } catch { /* this visit only */ } },
+};
+async function endSession() {
+  signingOut.set(true);
+  await call("/auth/logout", json("POST", {}));
+  signingOut.set(false);
+}
+
 const SIGN_OUT_WAIT = 3000;
 export async function signOut() {
   turn++;
   // A job saved a moment ago may not have reached the account yet, and is about to be
   // cleared. Only so long, though: on a shared computer signing out must always work.
   await Promise.race([sendPending(), new Promise((resolve) => setTimeout(resolve, SIGN_OUT_WAIT))]);
-  try { await call("/auth/logout", json("POST", {})); } catch { /* the cookie is cleared either way */ }
+  try { await endSession(); } catch { /* the next page load tries again */ }
   cancelPending();
   clearRecords();
   setRecordsOwner(null);
@@ -174,9 +189,11 @@ function claimRecords(id) {
   }
   if (setRecordsOwner(id)) return;
   // Storage is full. Unmarked, the account's records would pass for a visitor's on the
-  // next visit, so they make room for the marker; the account's copy is on the server.
+  // next visit, so they make room for the marker. Back after it goes what still fits;
+  // the rest lasts this visit, long enough to reach the account if it has no copy.
+  const kept = { seen: seenStore.all(), filters: presets.all(), saved: savedItems() };
   clearRecords();
-  setRecordsOwner(id);
+  if (setRecordsOwner(id)) applySync(kept);
 }
 
 let syncingIn = false;
@@ -277,7 +294,8 @@ async function loadAccount() {
   let account = null, answered = false;
   try {
     clientId = (await call("/auth/config")).clientId;
-    account = (await call("/auth/me")).account;
+    if (signingOut.get()) await endSession().catch(() => {});
+    account = signingOut.get() ? null : (await call("/auth/me")).account;
     answered = true;
   } catch {
     // A static host has no /api/auth: sign-in is simply not offered.
@@ -295,9 +313,13 @@ async function loadAccount() {
       // First load after this browser saved filters or jobs while the account had none.
       if (sync.filters === null && presets.all().length) sendSoon("/sync/filters", 0, sendFilters);
       if (sync.saved === null && savedItems().length) sendSoon("/sync/saved", 0, sendSaved);
-    } catch { /* history sync is a convenience; the page works without it */ }
+    } catch (err) {
+      // Otherwise history sync is a convenience; the page works without it.
+      if (err.status === 401) account = null; // signed out since /auth/me answered
+    }
     if (mine !== turn) return state.account;
-  } else if (answered && recordsOwner()) {
+  }
+  if (!account && answered && recordsOwner()) {
     // The session ran out, which is signing out too. (Not when the server could not be
     // reached: that says nothing about who is signed in.)
     clearRecords();
