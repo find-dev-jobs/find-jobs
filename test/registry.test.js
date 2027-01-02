@@ -204,8 +204,61 @@ test("a conflicting portfolio domain is recorded once per source for review", ()
   ]);
   const { companySummary } = require("../scripts/companies");
   assert.deepEqual(companySummary(state).domainConflicts, [
-    { company: "Acme", key: co.key, domain: "acme.test", observations: co.domainConflicts },
+    { id: co.id, company: "Acme", key: co.key, domain: "acme.test", observations: co.domainConflicts },
   ]);
+});
+
+test("add can correct an unresolved company by id without creating a duplicate", () => {
+  const { companyForAdd, companySummary } = require("../scripts/companies");
+  const state = emptyState();
+  const co = observeCompany(state, job({ domain: "wrong.test", url: "https://jobs.wrong.test" }), { now: initial, firmId: "vc" });
+  co.domainConflicts = [{ domain: "right.test", firmId: "second", observedAt: initial }];
+  const [{ id }] = companySummary(state).domainConflicts;
+  assert.equal(co.key, null);
+  const corrected = companyForAdd(state, "https://jobs.ashbyhq.com/acme", {
+    "--id": id, "--website": "https://right.test",
+  }, now);
+  assert.equal(corrected, co);
+  assert.deepEqual(Object.keys(state.companies), [co.id]);
+  assert.equal(co.meta.domain, "right.test");
+  assert.equal(co.domainConflicts, undefined);
+  assert.equal(co.careersUrl, null);
+  assert.deepEqual(co.firms, ["vc"]);
+});
+
+test("an explicit correction never selects another company's board or guesses an unknown id", () => {
+  const { companyForAdd } = require("../scripts/companies");
+  const state = seeded(), co = state.companies["ashby:acme"];
+  const other = observeCompany(state, job({ url: "https://jobs.lever.co/other", domain: "other.test" }), { now: initial });
+  const before = structuredClone(state);
+  const correct = (id) => companyForAdd(state, job().url, { "--id": id, "--website": "right.test" }, now);
+  assert.throws(() => correct("missing"), /Unknown company/);
+  assert.throws(() => correct(other.id), /already belongs/);
+  assert.deepEqual(state, before);
+  assert.equal(correct(co.id), co);
+  assert.equal(co.meta.domain, "right.test");
+  assert.equal(other.meta.domain, "other.test");
+});
+
+test("a company subdomain agrees, but a lookalike suffix does not", () => {
+  const state = seeded(), co = state.companies["ashby:acme"];
+  co.careersUrl = null;
+  observeCompany(state, job({ domain: "https://Careers.Acme.test/jobs" }), { now, firmId: "vc" });
+  assert.equal(co.domainConflicts, undefined);
+  assert.equal(co.meta.domain, "acme.test");
+  assert.equal(co.careersUrl, job().url);
+  observeCompany(state, job({ domain: "notacme.test" }), { now, firmId: "vc" });
+  assert.deepEqual(co.domainConflicts.map((c) => c.domain), ["notacme.test"]);
+});
+
+test("correcting a website drops its subdomains but keeps external board URLs", () => {
+  const co = seeded().companies["ashby:acme"];
+  co.careersUrl = "https://jobs.eu.acme.test/openings";
+  confirmDomain(co, "right.test");
+  assert.equal(co.careersUrl, null);
+  co.careersUrl = job().url;
+  confirmDomain(co, "company.test");
+  assert.equal(co.careersUrl, job().url);
 });
 
 test("a maintainer's website replaces a wrong domain and settles its conflicts", () => {
@@ -245,6 +298,43 @@ test("a portfolio website that disagrees is recorded even when its investor is a
   assert.deepEqual(co.domainConflicts, [
     { domain: "other.test", firmId: "vc", sourceUrl: "https://vc.test", observedAt: initial },
   ]);
+});
+
+test("cached listings stay settled until a fresh disagreement appears", async () => {
+  const state = seeded(), co = state.companies["ashby:acme"];
+  const site = (website) => ({ website, name: "Acme", firms: ["vc"], key: co.key,
+    careersUrl: job().url, lastSeenAt: initial });
+  state.portfolio = { firms: {}, sites: {
+    "jobs.acme.test": site("jobs.acme.test"), "other.test": site("other.test"),
+  } };
+  const run = (listings) => discoverPortfolios(state, { now, forceDiscovery: true,
+    portfolios: { vc: { portfolio: "https://vc.test/portfolio" } }, extractPortfolio: async () => listings });
+  await run([]);
+  assert.deepEqual(co.domainConflicts.map((c) => c.domain), ["other.test"]);
+  confirmDomain(co, "acme.test", initial);
+  await run([]);
+  assert.equal(co.domainConflicts, undefined);
+  // A new listing by one investor doesn't renew another investor's old evidence.
+  co.firms.push("second");
+  state.portfolio.sites["other.test"].firms.push("second");
+  await run([{ website: "other.test", name: "Acme" }]);
+  await run([]);
+  assert.deepEqual(co.domainConflicts, [
+    { domain: "other.test", firmId: "vc", sourceUrl: "https://vc.test", observedAt: now },
+  ]);
+});
+
+test("repair can start at a saved careers subdomain after a disagreement", async () => {
+  const state = seeded(), co = state.companies["ashby:acme"];
+  co.careersUrl = "https://jobs.acme.test/careers";
+  co.consecutiveFailures = 2;
+  observeCompany(state, job({ domain: "other.test" }), { now, firmId: "vc" });
+  let start;
+  await refreshRegistry(state, () => {}, options({
+    fetchAll: async () => new Map([[co.key, { ok: false, reason: "404" }]]),
+    resolveCareers: async (target) => { start = target.careersUrl; return { candidates: [] }; },
+  }));
+  assert.equal(start, "https://jobs.acme.test/careers");
 });
 
 test("a conflicting listing cannot supply a missing careers URL", () => {

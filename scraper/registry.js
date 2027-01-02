@@ -21,6 +21,9 @@ function domainOf(value) {
   try { return new URL(/^https?:\/\//i.test(value) ? value : `https://${value}`).hostname.toLowerCase().replace(/^www\./, ""); }
   catch { return null; }
 }
+function onDomain(host, domain) {
+  return Boolean(host && domain && (host === domain || host.endsWith("." + domain)));
+}
 function emptyState() { return { version: 1, companies: {}, boards: {}, updatedAt: null }; }
 function validateState(state) {
   if (state?.version !== 1 || !state.companies || Array.isArray(state.companies) || !state.boards || Array.isArray(state.boards)) {
@@ -97,20 +100,21 @@ function recordDomainConflict(co, observation) {
 
 // A maintainer's word settles a disagreement, which a listing's never does. A careers
 // page on the replaced site goes too, or automatic repair would still start from it.
-function confirmDomain(co, website) {
+function confirmDomain(co, website, now = new Date().toISOString()) {
   const domain = domainOf(website), known = domainOf(co.meta.domain);
   if (!domain) throw new Error(`Not a website: ${website}`);
   if (domain !== known) {
-    if (known && domainOf(co.careersUrl) === known) co.careersUrl = null;
+    if (onDomain(domainOf(co.careersUrl), known)) co.careersUrl = null;
     co.meta.domain = domain;
   }
+  co.domainConfirmedAt = now;
   delete co.domainConflicts;
 }
 
-function observeCompany(state, job, { firmId = null, sourceUrl = null, now, seeded = false } = {}) {
+function observeCompany(state, job, { firmId = null, sourceUrl = null, now, seeded = false, target = null } = {}) {
   if (!job.company || isBlockedCompany({ company: job.company, domain: job.domain, slug: detectAts(job.url)?.slug })) return null;
   const ats = detectAts(job.url);
-  let co = findCompany(state, job, firmId);
+  let co = target || findCompany(state, job, firmId);
   if (!co) {
     const identity = boardKey(job) || (domainOf(job.domain) ? `domain:${domainOf(job.domain)}` : `name:${nameKey(job.company)}`);
     let id = identity, suffix = 1;
@@ -124,7 +128,7 @@ function observeCompany(state, job, { firmId = null, sourceUrl = null, now, seed
   }
   // A portfolio listing can identify the right board and still give the wrong website.
   const domain = domainOf(job.domain), known = domainOf(co.meta.domain);
-  const conflict = domain && known && domain !== known;
+  const conflict = domain && known && !onDomain(domain, known);
   if (conflict) {
     recordDomainConflict(co, { domain, firmId, sourceUrl, observedAt: now });
   } else {
@@ -235,6 +239,6 @@ function seedPayload(state) {
 }
 module.exports = {
   DAY, DISCOVERY_INTERVAL, HEADCOUNT_INTERVAL, REPAIR_INTERVAL, STATE_FILE, SEED_FILE, PORTFOLIO_SEED_FILE,
-  due, domainOf, emptyState, validateState, readJson, atomicJson, withStateLock,
+  due, domainOf, onDomain, emptyState, validateState, readJson, atomicJson, withStateLock,
   boardKey, findCompany, observeCompany, recordDomainConflict, confirmDomain, ingestBoard, compactBoardJobs, seedResults, loadState, atsEntry, seedPayload,
 };

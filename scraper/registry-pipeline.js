@@ -4,7 +4,7 @@ const { fetchAll, fetchCompany } = require("./ats");
 const { dedupe, isBlockedCompany, companyCountry, inCountry, matchIndiaCity } = require("./match");
 const { resolveCareers } = require("./careers");
 const {
-  DAY, DISCOVERY_INTERVAL, REPAIR_INTERVAL, due, domainOf, ingestBoard,
+  DAY, DISCOVERY_INTERVAL, REPAIR_INTERVAL, due, domainOf, onDomain, ingestBoard,
   findCompany, recordDomainConflict, atsEntry, compactBoardJobs,
 } = require("./registry");
 const { INDIA_PORTFOLIOS, isIndianFirm } = require("./india");
@@ -130,7 +130,7 @@ function repairTarget(co) {
   // Resolution follows careersUrl first. After a disagreement, start only
   // from the established site, including any saved careers page on that site.
   const domain = domainOf(co.meta.domain);
-  const careersUrl = domain && domainOf(co.careersUrl) === domain ? co.careersUrl : null;
+  const careersUrl = onDomain(domainOf(co.careersUrl), domain) ? co.careersUrl : null;
   return { company: co.company, meta: { domain }, careersUrl };
 }
 
