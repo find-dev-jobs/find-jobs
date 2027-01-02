@@ -20,6 +20,7 @@ const PDFJS_WORKER = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/" + PDFJS_VE
 // Resumes are short. Anything larger than this is not a CV, and reading it would
 // mean holding tens of megabytes in memory to produce text we would then truncate.
 const MAX_BYTES = 4 * 1024 * 1024; // also the most the server keeps (file-store.cjs)
+const MAX_UNPACKED_BYTES = 20 * 1024 * 1024;
 
 export function tidy(text) {
   return String(text || "")
@@ -47,7 +48,31 @@ function findEOCD(view) {
 
 async function inflateRaw(bytes) {
   var stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream("deflate-raw"));
-  return new Uint8Array(await new Response(stream).arrayBuffer());
+  var reader = stream.getReader();
+  var chunks = [];
+  var size = 0;
+  try {
+    while (true) {
+      var result = await reader.read();
+      if (result.done) break;
+      size += result.value.byteLength;
+      if (size > MAX_UNPACKED_BYTES) {
+        await reader.cancel();
+        throw new Error("That .docx file expands to more than 20 MB. Try exporting a smaller resume.");
+      }
+      chunks.push(result.value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+
+  var output = new Uint8Array(size);
+  var offset = 0;
+  for (var chunk of chunks) {
+    output.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return output;
 }
 
 async function docxText(buffer) {
