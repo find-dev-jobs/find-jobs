@@ -322,6 +322,34 @@ test("a verified board correction updates cached portfolio sites without revivin
   assert.equal(co.domainConflicts, undefined);
 });
 
+test("scheduled verification clears a manual timeout only for the board that succeeded", async () => {
+  const { addCompany } = require("../scripts/companies");
+  for (const [url, expected] of [["https://jobs.lever.co/replacement", "timeout"], [job().url, null]]) {
+    const state = seeded(), co = state.companies["ashby:acme"];
+    await addCompany(state, url, { "--id": co.id, "--website": "acme.test" }, initial, {
+      fetchOne: async () => ({ ok: false, reason: "timeout" }),
+    });
+    assert.equal(co.repairError, "timeout");
+    await refreshRegistry(state, () => {}, options());
+    assert.equal(co.lastSuccessAt, now);
+    assert.equal(co.repairError, expected);
+  }
+});
+
+test("refreshing one board preserves other failures from the same careers page", async () => {
+  const { addCompany } = require("../scripts/companies");
+  const state = seeded(), co = state.companies["ashby:acme"];
+  const urls = [job().url, "https://jobs.lever.co/replacement"];
+  await addCompany(state, "https://acme.test/careers", { "--id": co.id, "--website": "acme.test" }, initial, {
+    resolve: async () => ({ candidates: urls.map((url) => ({ ...detectAts(url), url })), errors: ["page unavailable"] }),
+    fetchOne: async ({ key }) => ({ ok: false, reason: key === co.key ? "timeout" : "not found" }),
+  });
+  assert.equal(co.repairError, "page unavailable; timeout; not found");
+  const saved = JSON.parse(JSON.stringify(state));
+  await refreshRegistry(saved, () => {}, options());
+  assert.equal(saved.companies[co.id].repairError, "page unavailable; not found");
+});
+
 test("a company subdomain agrees, but a lookalike suffix does not", () => {
   const state = seeded(), co = state.companies["ashby:acme"];
   co.careersUrl = null;
@@ -846,8 +874,14 @@ test("conditional refresh verifies saved rows, handles failures, then accepts a 
   assert.equal(failed.firms.vc.jobs[0].stale, true);
   assert.equal(co.lastSuccessAt, now);
 
+  const { addCompany } = require("../scripts/companies");
+  await addCompany(state, job().url, {}, "2026-10-03", {
+    fetchOne: async () => ({ ok: false, reason: "timeout" }),
+  });
+  assert.equal(co.repairError, "timeout");
   response = new Response(null, { status: 304 });
   const verified = await run("2026-10-04");
+  assert.equal(co.repairError, null);
   assert.equal(tag, '"v1"');
   assert.equal(verified.enrichment.unchanged, 1);
   assert.equal(verified.firms.vc.jobs[0].stale, false);

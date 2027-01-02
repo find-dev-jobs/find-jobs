@@ -117,6 +117,14 @@ function recordSuccess(co, result, now, previousJobs = co.lastJobs) {
   markVerified(co, now);
 }
 
+// Keep the printable error for the CLI. A careers page can also have errors
+// unrelated to the board that a scheduled refresh will verify.
+function setRepairErrors(co, errors) {
+  co.repairError = errors.map(({ reason }) => reason).join("; ") || null;
+  if (errors.some(({ key }) => key)) co.repairFailures = errors;
+  else delete co.repairFailures;
+}
+
 // Keep cached portfolio links in sync with a verified board change. Otherwise
 // the next discovery run can admit the retired board as a separate company.
 function recordBoardSuccess(state, co, candidate, result, now) {
@@ -130,8 +138,8 @@ function recordBoardSuccess(state, co, candidate, result, now) {
     }
   }
   co.ats = candidate.ats; co.slug = candidate.slug; co.key = key; co.careersUrl = candidate.url;
+  setRepairErrors(co, []);
   recordSuccess(co, result, now);
-  co.repairError = null;
 }
 
 function markVerified(co, now) {
@@ -140,6 +148,9 @@ function markVerified(co, now) {
   co.lastAttemptAt = now;
   co.consecutiveFailures = 0;
   co.lastError = null;
+  if (co.repairFailures) {
+    setRepairErrors(co, co.repairFailures.filter(({ key }) => key !== co.key));
+  }
 }
 
 function repairTarget(co) {
@@ -269,9 +280,10 @@ async function refreshRegistry(state, onEvent = () => {}, options = {}) {
     await bounded(repairs, 4, async (co) => {
       co.lastRepairAt = now;
       repair.attempted++;
+      let reason;
       try {
         const found = await resolve(repairTarget(co));
-        let reason = found.errors?.join("; ") || "No supported careers board found";
+        reason = found.errors?.join("; ") || "No supported careers board found";
         for (const candidate of found.candidates || []) {
           const key = `${candidate.ats}:${candidate.slug}`;
           if (co.key === key) continue; // already attempted above
@@ -294,9 +306,9 @@ async function refreshRegistry(state, onEvent = () => {}, options = {}) {
           repair.resolved++;
           return;
         }
-        co.repairError = reason;
-        repair.errors.push({ company: co.company, reason });
-      } catch (err) { co.repairError = err.message; repair.errors.push({ company: co.company, reason: err.message }); }
+      } catch (err) { reason = err.message; }
+      setRepairErrors(co, [{ reason }]);
+      repair.errors.push({ company: co.company, reason });
       onEvent("progress", { phase: "repair", done: repair.attempted, total: repairs.length, company: co.company });
     });
   }
@@ -361,4 +373,4 @@ async function refreshRegistry(state, onEvent = () => {}, options = {}) {
   onEvent("done", { scrapedAt: now, enrichment: results.enrichment, discovery, repair });
   return results;
 }
-module.exports = { refreshRegistry, recordSuccess, recordBoardSuccess, hqOf };
+module.exports = { refreshRegistry, recordSuccess, recordBoardSuccess, setRepairErrors, hqOf };

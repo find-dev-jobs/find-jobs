@@ -4,7 +4,7 @@ const path = require("node:path");
 const { BOARDS } = require("../scraper/boards");
 const { detectAts, fetchCompany } = require("../scraper/ats");
 const { resolveCareers } = require("../scraper/careers");
-const { recordBoardSuccess } = require("../scraper/registry-pipeline");
+const { recordBoardSuccess, setRepairErrors } = require("../scraper/registry-pipeline");
 const { STATE_FILE, SEED_FILE, loadState, atomicJson, withStateLock, observeCompany, confirmDomain, atsEntry, domainOf, boardKey, seedPayload } = require("../scraper/registry");
 
 function companySummary(state, name) {
@@ -61,24 +61,25 @@ async function addCompany(state, url, flags, now, { resolve = resolveCareers, fe
   const { candidates, errors } = boardKey({ url })
     ? { candidates: [{ ...detectAts(url), url }], errors: [] }
     : await resolve(co);
+  const failures = errors.map((reason) => ({ reason }));
   co.lastRepairAt = now;
   for (const candidate of candidates) {
     const key = `${candidate.ats}:${candidate.slug}`;
     // A careers page can link to other employers. Only change the selected company.
     const owner = Object.values(state.companies).find((c) => c !== co && c.key === key);
     if (owner) {
-      errors.push(`Board ${key} already belongs to ${owner.company}`);
+      failures.push({ reason: `Board ${key} already belongs to ${owner.company}` });
       continue;
     }
     const result = await fetchOne({ ...atsEntry(co), ...candidate, key });
     if (!result.ok || !Array.isArray(result.jobs)) {
-      errors.push(result.reason || "Invalid board response");
+      failures.push({ key, reason: result.reason || "Invalid board response" });
       continue;
     }
     recordBoardSuccess(state, co, candidate, result, now);
     return co;
   }
-  co.repairError = errors.join("; ") || "No supported careers board found";
+  setRepairErrors(co, failures.length ? failures : [{ reason: "No supported careers board found" }]);
   return co;
 }
 
