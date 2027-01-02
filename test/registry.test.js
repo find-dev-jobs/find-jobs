@@ -3,8 +3,9 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs/promises");
 const os = require("node:os");
 const path = require("node:path");
-const { emptyState, observeCompany, seedResults, seedPayload, loadState, atomicJson, withStateLock } = require("../scraper/registry");
+const { emptyState, observeCompany, confirmDomain, seedResults, seedPayload, loadState, atomicJson, withStateLock } = require("../scraper/registry");
 const { refreshRegistry, recordSuccess } = require("../scraper/registry-pipeline");
+const { discoverPortfolios } = require("../scraper/portfolio");
 const { resolveCareers, privateAddress } = require("../scraper/careers");
 const { fetchCompany, detectAts } = require("../scraper/ats");
 const { mergeJobs } = require("../scraper/pipeline");
@@ -204,6 +205,45 @@ test("a conflicting portfolio domain is recorded once per source for review", ()
   const { companySummary } = require("../scripts/companies");
   assert.deepEqual(companySummary(state).domainConflicts, [
     { company: "Acme", key: co.key, domain: "acme.test", observations: co.domainConflicts },
+  ]);
+});
+
+test("a maintainer's website replaces a wrong domain and settles its conflicts", () => {
+  const state = seeded(), co = state.companies["ashby:acme"];
+  co.careersUrl = "https://acme.test/careers";
+  observeCompany(state, job({ domain: "right.test" }), { now, firmId: "second" });
+  assert.equal(co.domainConflicts.length, 1);
+  confirmDomain(co, "https://www.right.test/about");
+  assert.equal(co.meta.domain, "right.test");
+  assert.equal(co.domainConflicts, undefined);
+  assert.equal(co.careersUrl, null, "a careers page on the wrong site goes with it");
+  assert.equal(co.key, "ashby:acme");
+  assert.throws(() => confirmDomain(co, "not a website"), /Not a website/);
+  assert.equal(co.meta.domain, "right.test");
+
+  co.careersUrl = job().url;
+  confirmDomain(co, "right.test");
+  assert.equal(co.careersUrl, job().url, "confirming the same site keeps the careers page");
+});
+
+test("a conflicting listing cannot replace the logo", () => {
+  const state = seeded(), co = state.companies["ashby:acme"];
+  observeCompany(state, job({ logo: "https://acme.test/logo.png" }), { now, firmId: "vc" });
+  observeCompany(state, job({ domain: "other.test", logo: "https://other.test/logo.png" }), { now, firmId: "second" });
+  assert.equal(co.meta.logo, "https://acme.test/logo.png");
+});
+
+test("a portfolio website that disagrees is recorded even when its investor is already credited", async () => {
+  const state = seeded(), co = state.companies["ashby:acme"];
+  state.portfolio = { firms: {}, sites: { "other.test": { website: "other.test", name: "Acme", firms: ["vc"],
+    key: co.key, careersUrl: "https://jobs.ashbyhq.com/acme", lastSeenAt: initial } } };
+  const run = () => discoverPortfolios(state, { now, portfolios: { vc: { portfolio: "https://www.vc.test/portfolio" } },
+    extractPortfolio: async () => [] });
+  await run(); await run();
+  assert.equal(co.meta.domain, "acme.test");
+  assert.equal(co.lastSeenAt, initial);
+  assert.deepEqual(co.domainConflicts, [
+    { domain: "other.test", firmId: "vc", sourceUrl: "https://vc.test", observedAt: initial },
   ]);
 });
 

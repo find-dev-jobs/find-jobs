@@ -15,7 +15,7 @@
 const { INDIA_PORTFOLIOS } = require("./india");
 const { resolveCareers } = require("./careers");
 const { isSupported } = require("./ats");
-const { DAY, due, domainOf, observeCompany } = require("./registry");
+const { DAY, due, domainOf, observeCompany, recordDomainConflict } = require("./registry");
 
 const PORTFOLIO_INTERVAL = 7 * DAY;
 const RESOLVE_INTERVAL = 30 * DAY;
@@ -295,10 +295,17 @@ async function discoverPortfolios(state, options = {}) {
   for (const site of Object.values(p.sites)) {
     if (!site.key || !site.careersUrl) continue;
     const exists = Object.values(state.companies).find((co) => co.key === site.key);
-    if (exists && site.firms.every((id) => exists.firms.includes(id))) continue;
+    const credited = exists && site.firms.every((id) => exists.firms.includes(id));
+    const domain = domainOf(site.website), known = domainOf(exists?.meta.domain);
     for (const firmId of site.firms) {
-      const host = domainOf(firms[firmId]?.portfolio);
-      observeCompany(state, { company: site.name, url: site.careersUrl, domain: site.website }, { firmId, sourceUrl: host ? `https://${host}` : null, now });
+      const host = domainOf(firms[firmId]?.portfolio), sourceUrl = host ? `https://${host}` : null;
+      if (!credited) {
+        observeCompany(state, { company: site.name, url: site.careersUrl, domain: site.website }, { firmId, sourceUrl, now });
+      } else if (domain && known && domain !== known) {
+        // Nothing to credit, but the disagreement still needs a review. The website was
+        // saved by an earlier crawl, so it keeps the date it was last listed.
+        recordDomainConflict(exists, { domain, firmId, sourceUrl, observedAt: site.lastSeenAt || now });
+      }
     }
   }
   summary.admitted = Object.keys(state.companies).length - before;

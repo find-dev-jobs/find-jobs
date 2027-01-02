@@ -95,6 +95,18 @@ function recordDomainConflict(co, observation) {
   }
 }
 
+// A maintainer's word settles a disagreement, which a listing's never does. A careers
+// page on the replaced site goes too, or automatic repair would still start from it.
+function confirmDomain(co, website) {
+  const domain = domainOf(website), known = domainOf(co.meta.domain);
+  if (!domain) throw new Error(`Not a website: ${website}`);
+  if (domain !== known) {
+    if (known && domainOf(co.careersUrl) === known) co.careersUrl = null;
+    co.meta.domain = domain;
+  }
+  delete co.domainConflicts;
+}
+
 function observeCompany(state, job, { firmId = null, sourceUrl = null, now, seeded = false } = {}) {
   if (!job.company || isBlockedCompany({ company: job.company, domain: job.domain, slug: detectAts(job.url)?.slug })) return null;
   const ats = detectAts(job.url);
@@ -112,7 +124,8 @@ function observeCompany(state, job, { firmId = null, sourceUrl = null, now, seed
   }
   // A portfolio listing can identify the right board and still give the wrong website.
   const domain = domainOf(job.domain), known = domainOf(co.meta.domain);
-  if (domain && known && domain !== known) {
+  const conflict = domain && known && domain !== known;
+  if (conflict) {
     recordDomainConflict(co, { domain, firmId, sourceUrl, observedAt: now });
   } else {
     if (domain && !known) co.meta.domain = job.domain;
@@ -128,6 +141,7 @@ function observeCompany(state, job, { firmId = null, sourceUrl = null, now, seed
   if (sourceUrl && !co.sources.includes(sourceUrl)) co.sources.push(sourceUrl);
   co.lastSeenAt = now;
   for (const field of META_FIELDS) {
+    if (conflict && field === "logo") continue; // it comes from the same doubtful website
     if (job[field] != null && (!Array.isArray(job[field]) || job[field].length)) co.meta[field] = job[field];
   }
   // Seeing the old value in our own snapshot is not fresh verification. We retain
@@ -222,5 +236,5 @@ function seedPayload(state) {
 module.exports = {
   DAY, DISCOVERY_INTERVAL, HEADCOUNT_INTERVAL, REPAIR_INTERVAL, STATE_FILE, SEED_FILE, PORTFOLIO_SEED_FILE,
   due, domainOf, emptyState, validateState, readJson, atomicJson, withStateLock,
-  boardKey, findCompany, observeCompany, recordDomainConflict, ingestBoard, compactBoardJobs, seedResults, loadState, atsEntry, seedPayload,
+  boardKey, findCompany, observeCompany, recordDomainConflict, confirmDomain, ingestBoard, compactBoardJobs, seedResults, loadState, atsEntry, seedPayload,
 };

@@ -5,7 +5,7 @@ const { BOARDS } = require("../scraper/boards");
 const { detectAts, fetchCompany } = require("../scraper/ats");
 const { resolveCareers } = require("../scraper/careers");
 const { recordSuccess } = require("../scraper/registry-pipeline");
-const { STATE_FILE, SEED_FILE, loadState, atomicJson, withStateLock, observeCompany, atsEntry, domainOf, seedPayload } = require("../scraper/registry");
+const { STATE_FILE, SEED_FILE, loadState, atomicJson, withStateLock, observeCompany, confirmDomain, atsEntry, domainOf, seedPayload } = require("../scraper/registry");
 
 function companySummary(state) {
   const companies = Object.values(state.companies);
@@ -40,19 +40,23 @@ async function main() {
     });
     if (command === "add") {
       if (!url || !/^https?:\/\//i.test(url)) throw new Error("Provide a full HTTP(S) website or careers URL");
+      const website = flags["--website"];
+      if (website && !domainOf(website)) throw new Error("Provide a valid --website");
       const ats = detectAts(url), now = new Date().toISOString();
       const co = observeCompany(state, {
         company: flags["--name"] || ats?.slug || domainOf(url), url,
-        domain: domainOf(flags["--website"] || (!ats ? url : null)),
+        domain: domainOf(website || (!ats ? url : null)),
       }, { now, sourceUrl: url });
       if (!co) throw new Error("Company is excluded by scraper configuration");
+      if (website) confirmDomain(co, website);
       const { candidates, errors } = await resolveCareers(co);
       co.lastRepairAt = now;
       for (const candidate of candidates) {
         const key = `${candidate.ats}:${candidate.slug}`;
         const existing = Object.values(state.companies).find((c) => c.id !== co.id && c.key === key);
         if (existing) {
-          existing.meta.domain ||= co.meta.domain;
+          if (website) confirmDomain(existing, website);
+          else existing.meta.domain ||= co.meta.domain;
           existing.sources = [...new Set([...existing.sources, ...co.sources])];
           if (!co.lastSuccessAt) delete state.companies[co.id];
           await atomicJson(STATE_FILE, state);
