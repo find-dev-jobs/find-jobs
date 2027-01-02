@@ -7,6 +7,16 @@ test("keeps Ashby's paragraph-wrapped list items as list items", () => {
   assert.equal(html, "<p><strong>We expect you to:</strong></p><ul><li>Write Rust</li><li>Ship it</li></ul>");
 });
 
+test("closes a loose heading before a list item, even when the item is empty", () => {
+  assert.equal(toDisplayHtml("<ul><h3>Benefits<li></li><li>Health</li></ul>"),
+    "<ul><h4>Benefits</h4><li>Health</li></ul>");
+});
+
+test("closes a loose heading and its inline tags before the list ends", () => {
+  assert.equal(toDisplayHtml("<ol><h2><b>Benefits</ol>Health"),
+    "<ol><h3><strong>Benefits</strong></h3></ol><p>Health</p>");
+});
+
 test("decodes Greenhouse's entity-encoded markup", () => {
   assert.equal(toDisplayHtml("&lt;p&gt;Build &amp;amp; ship&lt;/p&gt;"), "<p>Build &amp; ship</p>");
 });

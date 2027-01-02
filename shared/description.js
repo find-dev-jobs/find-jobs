@@ -128,10 +128,10 @@
       if (inLi() && liHasContent) out += "<br>";
       liHasContent = false;
     };
-    const closeLi = () => {
+    const closeListContent = () => {
+      closeBlock(); // A heading can be open directly inside the list, outside any item.
       const top = lists[lists.length - 1];
-      if (top && top.liOpen) {
-        closeBlock();
+      if (top.liOpen) {
         out += "</li>";
         top.liOpen = false;
       }
@@ -174,7 +174,7 @@
           }
           extraLists--;
         } else if (lists.length) {
-          closeLi();
+          closeListContent();
           out += `</${lists.pop().tag}>`;
         }
         continue;
@@ -187,12 +187,12 @@
         }
         if (!closing) {
           if (!lists.length) { closeBlock(); out += "<ul>"; lists.push({ tag: "ul", liOpen: false }); }
-          closeLi();
+          closeListContent();
           out += "<li>";
           lists[lists.length - 1].liOpen = true;
           liHasContent = false;
-        } else {
-          closeLi();
+        } else if (inLi()) {
+          closeListContent();
         }
         continue;
       }
@@ -237,7 +237,7 @@
       // Every other tag (span, font, img, table cells…) is dropped; its text stays.
     }
     closeBlock();
-    while (lists.length) { closeLi(); out += `</${lists.pop().tag}>`; }
+    while (lists.length) { closeListContent(); out += `</${lists.pop().tag}>`; }
 
     return tidy(out);
   }
