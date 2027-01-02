@@ -1,6 +1,7 @@
 // What the filters are and how they narrow the list: the dimensions, filtering, the
 // counts beside each option, and the URL parameters a filtered view is shared with.
 import { ageInDays, ROLE_LABELS } from "./jobs.js";
+import { cleanFilters, cleanSelection } from "./browser-data.js";
 
 export const DATE_RANGES = [
   { k: "all", label: "Any time", days: null },
@@ -120,11 +121,11 @@ export function urlToState(search, dims) {
   const p = new URLSearchParams(search);
   const selected = {};
   for (const d of dims) {
-    const vals = p.getAll(d.key).filter(Boolean);
+    const vals = cleanSelection(p.getAll(d.key));
     if (vals.length) selected[d.key] = vals;
   }
   return {
-    filters: { selected, query: p.get("q") || "", range: p.get("posted") || "all", salary: p.get("salary") || "all", sort: p.get("sort") || "newest", hideOpened: p.get("unseen") === "1", hideOpenedCompanies: p.get("unopened") === "1" },
+    filters: cleanFilters({ selected, query: p.get("q") || "", range: p.get("posted") || "all", salary: p.get("salary") || "all", sort: p.get("sort") || "newest", hideOpened: p.get("unseen") === "1", hideOpenedCompanies: p.get("unopened") === "1" }),
     page: Math.max(1, Math.floor(Number(p.get("page"))) || 1),
     view: p.get("view") === "grouped" ? "grouped" : "flat",
   };

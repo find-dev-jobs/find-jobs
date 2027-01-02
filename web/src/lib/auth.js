@@ -12,6 +12,7 @@ import { seenStore } from "./seen.js";
 import { presets } from "./presets.js";
 import { saved, savedItems } from "./saved.js";
 import { adoptName, visitorId } from "./visitor.js";
+import { accountItems, finishAccountImport, waitForAccountImport } from "./moved.js";
 
 const API = "api";
 const GSI = "https://accounts.google.com/gsi/client";
@@ -100,14 +101,16 @@ async function onCredential(credential) {
   if (signingIn) return;
   signingIn = true;
   try {
+    const pending = await waitForAccountImport();
+    const local = { filters: accountItems("filters", presets.all(), pending), saved: accountItems("saved", savedItems(), pending) };
     const r = await call("/auth/google", json("POST", {
       credential,
       visitor: visitorId(),
       seen: seenStore.all(),
-      filters: presets.all(),
-      saved: savedItems(),
+      ...local,
     }));
     applySync(r.sync);
+    settleCarried(pending, r.sync);
     signedIn(r.account);
   } catch (err) {
     set({ error: err.message || "Sign-in failed. Please try again." });
@@ -149,6 +152,15 @@ function applySync(sync) {
   }
 }
 
+// The account's returned lists win, just as before. If it has no list, reflect
+// what was eligible to be uploaded rather than retaining declined carried items.
+function settleCarried(pending, sync) {
+  if (!pending || !sync) return;
+  if (pending.approved !== true && !Array.isArray(sync.filters)) presets.replaceAll(accountItems("filters", presets.all(), pending));
+  if (pending.approved !== true && !Array.isArray(sync.saved)) saved.replaceAll(accountItems("saved", savedItems(), pending));
+  finishAccountImport(pending);
+}
+
 if (typeof window !== "undefined") {
   // Opened jobs go up in small batches: a burst of clicks is one request.
   let seenBatch = {};
@@ -168,14 +180,14 @@ if (typeof window !== "undefined") {
   addEventListener("saved-change", () => {
     if (!state.account || syncingIn) return;
     clearTimeout(savedTimer);
-    savedTimer = setTimeout(() => { call("/sync/saved", json("PUT", { items: savedItems() })).catch(() => {}); }, 600);
+    savedTimer = setTimeout(() => { call("/sync/saved", json("PUT", { items: accountItems("saved", savedItems()) })).catch(() => {}); }, 600);
   });
 
   let filterTimer = null;
   addEventListener("presets-change", () => {
     if (!state.account || syncingIn) return;
     clearTimeout(filterTimer);
-    filterTimer = setTimeout(() => { call("/sync/filters", json("PUT", { items: presets.all() })).catch(() => {}); }, 600);
+    filterTimer = setTimeout(() => { call("/sync/filters", json("PUT", { items: accountItems("filters", presets.all()) })).catch(() => {}); }, 600);
   });
 }
 
@@ -198,11 +210,14 @@ async function load() {
   }
   if (account) {
     try {
+      const pending = await waitForAccountImport();
       const sync = await call("/sync");
+      const local = { filters: accountItems("filters", presets.all(), pending), saved: accountItems("saved", savedItems(), pending) };
       applySync(sync);
       // First load after this browser saved filters or jobs while the account had none.
-      if (sync.filters === null && presets.all().length) call("/sync/filters", json("PUT", { items: presets.all() })).catch(() => {});
-      if (sync.saved === null && savedItems().length) call("/sync/saved", json("PUT", { items: savedItems() })).catch(() => {});
+      if (sync.filters === null && local.filters.length) call("/sync/filters", json("PUT", { items: local.filters })).catch(() => {});
+      if (sync.saved === null && local.saved.length) call("/sync/saved", json("PUT", { items: local.saved })).catch(() => {});
+      settleCarried(pending, sync);
     } catch { /* history sync is a convenience; the page works without it */ }
   }
   set({ ready: true, enabled: !!clientId });

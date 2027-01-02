@@ -4,11 +4,10 @@
 // both run as written.
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const fs = require("node:fs");
-const path = require("node:path");
 const vm = require("node:vm");
 
-const MOVED_IN = fs.readFileSync(path.join(__dirname, "..", "web", "src", "moved-in.js"), "utf8");
+let MOVED_IN;
+test.before(async () => { MOVED_IN = (await import("../web/src/moved-in.js")).movedInScript(); });
 const load = () => import("../deploy/pages-worker.mjs");
 
 function storage(initial = {}) {
@@ -48,7 +47,7 @@ function arrive(url, existing = {}) {
   const location = { hash: u.hash, pathname: u.pathname, search: u.search };
   let address = null;
   const history = { state: null, replaceState: (_s, _t, to) => { address = to; } };
-  vm.runInNewContext(MOVED_IN, { localStorage, location, history, atob, TextDecoder, Uint8Array, JSON, Object });
+  vm.runInNewContext(MOVED_IN, { localStorage, location, history, atob, TextDecoder, TextEncoder, Uint8Array, JSON, Object });
   return { local: localStorage.data, address };
 }
 
@@ -94,10 +93,18 @@ test("an old host still answers its account API, so an open tab keeps working", 
   } finally { global.fetch = original; }
 });
 
+const savedJob = (id) => ({ id, at: 1700000000000, job: {
+  title: "Staff Engineer — Zürich", company: "Example", city: null, url: null, posted: null,
+} });
+const preset = (id) => ({ id, name: "Remote React", filters: {
+  selected: {}, query: "react", range: "all", salary: "all", sort: "newest",
+  hideOpened: false, hideOpenedCompanies: false,
+}, createdAt: 1700000000000 });
+
 test("saved jobs, filters, history and settings arrive, and the welcome is set", async () => {
   const old = {
-    "find-jobs-saved": JSON.stringify([{ id: "j1", title: "Staff Engineer — Zürich" }]),
-    "vc-directory-filters": JSON.stringify([{ name: "Remote React", q: "react" }]),
+    "find-jobs-saved": JSON.stringify([savedJob("j1")]),
+    "vc-directory-filters": JSON.stringify([preset("f1")]),
     "vc-directory-seen": JSON.stringify({ j1: 1700000000000 }),
     "vc-directory-theme": "dark",
   };
@@ -105,7 +112,8 @@ test("saved jobs, filters, history and settings arrive, and the welcome is set",
   assert.match(went, /^https:\/\/find-dev-jobs\.org\/firms\.html\?tier=ai#moved=[A-Za-z0-9_-]+$/);
   const { local, address } = arrive(went);
   for (const k of Object.keys(old)) assert.equal(local[k], old[k], k);
-  assert.deepEqual(JSON.parse(local["find-jobs-moved"]), { state: "show", keys: Object.keys(old) });
+  assert.deepEqual(JSON.parse(local["find-jobs-moved"]), { state: "show", keys: Object.keys(old),
+    accountImport: { saved: ["j1"], filters: ["f1"], approved: null } });
   assert.equal(address, "/firms.html?tier=ai", "and the fragment is off the address bar");
 });
 
@@ -136,18 +144,46 @@ test("a long history is cut to its newest roles to fit the fragment", async () =
   const { MAX_FRAGMENT } = await load();
   const seen = {};
   for (let i = 0; i < 5000; i++) seen["job-" + String(i).padStart(6, "0") + "-abcdefgh"] = 1700000000000 + i;
-  const went = await leave({ "vc-directory-seen": JSON.stringify(seen), "find-jobs-saved": '[{"id":"keep"}]' });
+  const went = await leave({ "vc-directory-seen": JSON.stringify(seen), "find-jobs-saved": JSON.stringify([savedJob("keep")]) });
   assert.ok(went.length - went.indexOf("#") < MAX_FRAGMENT + 10);
   const { local } = arrive(went);
   const kept = JSON.parse(local["vc-directory-seen"]);
   assert.ok(Object.keys(kept).length > 500 && Object.keys(kept).length < 5000);
   assert.ok(kept["job-004999-abcdefgh"], "the newest is kept");
   assert.equal(kept["job-000000-abcdefgh"], undefined, "the oldest goes");
-  assert.equal(local["find-jobs-saved"], '[{"id":"keep"}]');
+  assert.equal(local["find-jobs-saved"], JSON.stringify([savedJob("keep")]));
 });
 
 test("a damaged fragment changes nothing and still comes off the address bar", () => {
   const { local, address } = arrive("https://find-dev-jobs.org/#moved=%%%not-base64");
   assert.deepEqual(local, {});
   assert.equal(address, "/");
+});
+
+test("the move ignores unsupported storage and malformed or oversized values", async () => {
+  const old = {
+    "example-setting": "unexpected",
+    "vc-directory-country": "not-a-country",
+    "find-jobs-column-ratio": "NaN",
+    "vc-directory-theme": "dark",
+    "vc-directory-filters": "123",
+  };
+  const { local } = arrive(await leave(old));
+  assert.deepEqual(Object.keys(local).sort(), ["find-jobs-moved", "vc-directory-theme"]);
+});
+
+
+test("a carried existing value is not counted as a new import", async () => {
+  const original = JSON.stringify([savedJob("new-host")]);
+  const { local } = arrive(await leave({
+    "find-jobs-saved": JSON.stringify([savedJob("old-host")]), "vc-directory-theme": "dark",
+  }), { "find-jobs-saved": original });
+  assert.equal(local["find-jobs-saved"], original);
+  assert.deepEqual(JSON.parse(local["find-jobs-moved"]), { state: "show", keys: ["vc-directory-theme"] });
+});
+
+test("the receiver ignores a fragment larger than the sender's budget", () => {
+  const { local, address } = arrive("https://find-dev-jobs.org/#moved=" + "a".repeat(64001) + "&content");
+  assert.deepEqual(local, {});
+  assert.equal(address, "/#content");
 });

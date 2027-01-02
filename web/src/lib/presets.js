@@ -4,17 +4,14 @@
 import { useSyncExternalStore } from "react";
 import { ENDPOINT } from "./api.js";
 import { visitorId, visitorName } from "./visitor.js";
+import { cleanFilters, cleanPresets, storageValue, LIMIT_FILTERS as MAX, LIMIT_LINK } from "./browser-data.js";
 
 const KEY = "vc-directory-filters";
-const MAX = 50;
 export const MAX_NAME = 80;
-
-const valid = (p) => p && typeof p === "object" && typeof p.id === "string" && p.filters && typeof p.filters === "object";
 
 function read() {
   try {
-    const raw = JSON.parse(localStorage.getItem(KEY));
-    return Array.isArray(raw) ? raw.filter(valid) : [];
+    return JSON.parse(storageValue(KEY, localStorage.getItem(KEY))) || [];
   } catch {
     return [];
   }
@@ -74,7 +71,7 @@ export const presets = {
   },
   replaceAll(list) {
     if (!Array.isArray(list)) return;
-    items = list.filter(valid).slice(-MAX);
+    items = cleanPresets(list) || [];
     write(true);
   },
 };
@@ -92,9 +89,10 @@ export function encode(filters) {
 }
 export function decode(s) {
   try {
-    const bin = atob(String(s).replace(/-/g, "+").replace(/_/g, "/"));
+    if (typeof s !== "string" || s.length > LIMIT_LINK) return null;
+    const bin = atob(s.replace(/-/g, "+").replace(/_/g, "/"));
     const out = JSON.parse(new TextDecoder().decode(Uint8Array.from(bin, (c) => c.charCodeAt(0))));
-    return out && typeof out === "object" && out.selected ? out : null;
+    return cleanFilters(out);
   } catch {
     return null; // a mangled link loads the normal page
   }
@@ -109,8 +107,10 @@ export function same(a, b) {
   const ka = keys(a), kb = keys(b);
   if (ka.length !== kb.length) return false;
   return ka.every((k) => {
-    const x = [...(a.selected[k] || [])].sort(), y = [...(b.selected[k] || [])].sort();
-    return x.length === y.length && x.every((v, i) => v === y[i]);
+    const x = a.selected[k] || [], y = b.selected[k] || [];
+    if (x.length !== y.length) return false;
+    const xs = [...x].sort(), ys = [...y].sort();
+    return xs.every((v, i) => v === ys[i]);
   });
 }
 

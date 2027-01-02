@@ -9,7 +9,7 @@ import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
 import { fileURLToPath } from "node:url";
-import { readFileSync } from "node:fs";
+import { movedInScript } from "./src/moved-in.js";
 
 const repoRoot = fileURLToPath(new URL("..", import.meta.url));
 const page = (name) => fileURLToPath(new URL(name, import.meta.url));
@@ -21,9 +21,7 @@ const movedIn = {
   transformIndexHtml: {
     order: "pre",
     handler(html) {
-      // Its comments stay in the source; every page would download them otherwise.
-      const script = readFileSync(fileURLToPath(new URL("src/moved-in.js", import.meta.url)), "utf8")
-        .split("\n").filter((line) => !/^\s*\/\//.test(line)).join("\n");
+      const script = movedInScript();
       return html.replace(/<head>/, () => `<head>\n  <script>\n${script}</script>`);
     },
   },

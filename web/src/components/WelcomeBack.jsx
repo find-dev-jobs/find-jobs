@@ -8,6 +8,7 @@ import {
 } from "lucide-react";
 import LogoMark from "./LogoMark.jsx";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import {
   Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
 } from "@/components/ui/dialog";
@@ -52,7 +53,9 @@ function CopyAddress() {
 export default function WelcomeBack() {
   const moved = useMoved();
   const box = useRef(null);
+  const [choice, setChoice] = useState(null);
   if (!welcomeShowing(moved)) return null;
+  const importApproved = choice?.pending === moved.accountImport && choice?.approved === true;
   const carried = carriedCounts(moved.keys);
 
   return (
@@ -60,7 +63,7 @@ export default function WelcomeBack() {
       <DialogContent
         id="welcome-back"
         ref={box}
-        className="gap-6 sm:max-w-[460px]"
+        className="gap-6 max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-[460px]"
         // Focus the dialog itself, not a button: a ring on "Start browsing" before
         // anyone has touched a key reads as already selected. Tab reaches both buttons.
         onOpenAutoFocus={(e) => { e.preventDefault(); box.current?.focus(); }}
@@ -107,9 +110,20 @@ export default function WelcomeBack() {
           Signed in before? Just sign in again. Your account hasn't changed.
         </p>
 
+        {moved.accountImport && (
+          <label className="flex items-start gap-2 rounded-lg border p-3 text-sm">
+            <Checkbox className="mt-1" checked={importApproved}
+              onCheckedChange={(checked) => setChoice({ pending: moved.accountImport, approved: checked === true })} />
+            <span className="grid gap-1">
+              <span>Include my carried-over saved jobs and filters when signing in, or when the account has no saved list yet.</span>
+              <span className="text-xs text-muted-foreground">Leave unchecked to use your account's saved lists without adding them. You can still browse them while signed out.</span>
+            </span>
+          </label>
+        )}
+
         <DialogFooter className="gap-2 sm:justify-center">
           <CopyAddress />
-          <Button onClick={dismissWelcome}>
+          <Button onClick={() => dismissWelcome(importApproved)}>
             Start browsing
             <ArrowRightIcon data-icon="inline-end" />
           </Button>
