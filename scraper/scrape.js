@@ -46,7 +46,7 @@ async function classifyJobs(results) {
   await fsp.mkdir(DATA, { recursive: true });
   await fsp.writeFile(LABELS_FILE, JSON.stringify(cache));
   console.log(
-    `Classified ${s.asked} new postings (${s.tokens.toLocaleString()} input tokens), ${s.cached} from cache; ` +
+    `Classified ${s.asked} new postings (${s.tokens.toLocaleString("en-US")} input tokens), ${s.cached} from cache; ` +
       `dropped ${s.dropped} that are not computing roles.`
   );
 }
