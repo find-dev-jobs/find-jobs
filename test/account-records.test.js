@@ -128,11 +128,11 @@ test("after A signs out, B signs in with none of A's records", async () => {
   const b = browser();
   const page = await b.open();
   await page.signIn("A");
-  page.use("a1");
+  page.use("jobA1"); // not hex: the random visitor id, which stays, must never contain it
   await page.auth.signOut();
   assert.deepEqual(page.records(), all(), "cleared from the page");
-  assert.ok(!JSON.stringify(b.data).includes("a1"), "and from storage");
-  assert.deepEqual(onServer(b.of("A")), all("a1"), "A's last changes reached A's account first");
+  assert.ok(!JSON.stringify(b.data).includes("jobA1"), "and from storage");
+  assert.deepEqual(onServer(b.of("A")), all("jobA1"), "A's last changes reached A's account first");
 
   await page.signIn("B");
   assert.deepEqual(page.records(), all());
@@ -140,7 +140,7 @@ test("after A signs out, B signs in with none of A's records", async () => {
 
   await page.auth.signOut();
   await page.signIn("A");
-  assert.deepEqual(page.records(), all("a1"), "A gets everything back");
+  assert.deepEqual(page.records(), all("jobA1"), "A gets everything back");
 });
 
 test("what is saved while signed out joins the account at sign-in, and only that one", async () => {
@@ -160,7 +160,7 @@ test("a session that ran out clears the account's records, and a visitor's stay"
   const b = browser();
   const first = await b.open();
   await first.signIn("A");
-  first.use("a1");
+  first.use("jobA1");
   b.endSession();
   const next = await b.open();
   assert.deepEqual(next.records(), all());
@@ -172,16 +172,16 @@ test("an unreachable server clears nothing", async () => {
   const b = browser();
   const first = await b.open();
   await first.signIn("A");
-  first.use("a1");
+  first.use("jobA1");
   b.setDown(true);
-  assert.deepEqual((await b.open()).records(), all("a1"));
+  assert.deepEqual((await b.open()).records(), all("jobA1"));
 });
 
 test("a page load under another account does not hand over the last one's records", async () => {
   const b = browser();
   const first = await b.open();
   await first.signIn("A");
-  first.use("a1");
+  first.use("jobA1");
   b.switchSession("B");
   const next = await b.open();
   assert.deepEqual(next.records(), all());
@@ -192,7 +192,7 @@ test("changes waiting to go up are dropped when another tab changes the account"
   const b = browser();
   const page = await b.open();
   await page.signIn("A");
-  page.use("a1");
+  page.use("jobA1");
   // The other tab: A signed out, B signed in.
   b.switchSession("B");
   for (const [k, v] of [["find-jobs-saved", "[]"], ["vc-directory-filters", "[]"], ["vc-directory-seen", "{}"], ["find-jobs-records-owner", "B"]]) {
