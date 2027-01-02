@@ -13,6 +13,24 @@ test("does not block SignalFire portfolio companies", () => {
   assert.equal(isBlockedCompany({ company: "Horizon3.ai", domain: "horizon3.ai", slug: "horizon3ai" }), false);
 });
 
+// The same host in the other forms a board can publish it in: a port, a query,
+// userinfo and the fully qualified trailing dot are not a different company.
+test("blocks a blocked domain however the board writes the host", () => {
+  for (const domain of [
+    "signalfire.com.",
+    "https://www.signalfire.com:443/careers",
+    "signalfire.com?ref=board",
+    "careers.signalfire.com.",
+    "https://user@google.com/jobs",
+  ]) {
+    assert.equal(isBlockedCompany({ domain }), true, domain);
+  }
+  // Lookalikes are still other companies.
+  for (const domain of ["notsignalfire.com", "signalfire.com.evil.example", "google.com.evil.example"]) {
+    assert.equal(isBlockedCompany({ domain }), false, domain);
+  }
+});
+
 // Acquired companies on a board: the ones still hiring through their own board stay,
 // the ones whose listings are really the buyer's openings go.
 test("tells a company's own apply link from its buyer's", () => {
