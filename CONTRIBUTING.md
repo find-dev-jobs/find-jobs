@@ -8,7 +8,7 @@ Everyone taking part is expected to follow the [code of conduct](CODE_OF_CONDUCT
 ## Set up and check your changes
 
 Fork the repository, clone your fork, and create a branch from the latest `main`.
-Use Node.js 22, matching CI. If you use nvm, run `nvm install` and `nvm use`.
+Use Node.js 24, matching CI and the AWS Lambda runtime. If you use nvm, run `nvm install` and `nvm use`.
 
 From the repository root:
 
