@@ -27,6 +27,10 @@ import { withSource } from "../lib/outbound.js";
 // moves (to an organization, say), change it here; GitHub redirects the old URL meanwhile.
 export const REPO_URL = "https://github.com/find-dev-jobs/find-jobs";
 
+// Small, well-described tasks for a first pull request: the About page and every footer
+// send people who write code here.
+export const CONTRIBUTE_URL = REPO_URL + "/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22";
+
 // The company page on LinkedIn: every footer links to it.
 export const LINKEDIN_URL = "https://www.linkedin.com/company/find-dev-jobs/";
 
