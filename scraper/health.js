@@ -19,7 +19,7 @@ function boardHealth(state, { boards = BOARDS, portfolios = INDIA_PORTFOLIOS } =
     out.push({
       ...board, lastSuccessAt: lastSuccessAt || null, error,
       status: !error ? "ok" : lastSuccessAt ? "stale" : "failed",
-      failures: error ? saved.consecutiveFailures || 1 : 0,
+      failures: error ? saved.consecutiveFailures || 1 : 0, failingSince: (error && saved.failingSince) || null,
       roles: jobs && jobs.map((j) => j.job_id),
     });
   }
@@ -38,7 +38,7 @@ function boardHealth(state, { boards = BOARDS, portfolios = INDIA_PORTFOLIOS } =
   for (const co of Object.values(state.companies)) {
     if (!co.key || isBlockedCompany({ company: co.company, domain: co.meta.domain, slug: co.slug })) continue;
     // Until its own board has been read, a company's rows are an investor board's.
-    add({ id: `company:${co.id}`, kind: "company", source: co.ats, name: co.company, key: co.key, companyId: co.id, url: co.careersUrl, firstSeenAt: co.firstSeenAt },
+    add({ id: `company:${co.id}`, kind: "company", source: co.ats, name: co.company, key: co.key, companyId: co.id, url: co.careersUrl },
       co, co.lastAtsSuccessAt, co.lastAtsSuccessAt ? co.lastJobs : []);
   }
   return out;

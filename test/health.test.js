@@ -168,12 +168,24 @@ test("failed runs within one day do not open an issue", async () => {
   assert.deepEqual(gh.issues, []);
 });
 
+test("a board read long ago is not broken by a few failed runs on one day", async () => {
+  const state = stateWith(company("acme"));
+  const gh = github();
+  await run(state, 0, { acme: { ok: true, jobs: [] } });
+  for (const days of [10, 10.1, 10.2]) await run(state, days, { acme: fails });
+  await sync(state, gh, 10.2);
+  assert.deepEqual(gh.issues, []);
+  await run(state, 11, { acme: fails });
+  await sync(state, gh, 11);
+  assert.equal(gh.issues.length, 1);
+});
+
 const broken = (slug, failures) => company(slug, { lastError: "HTTP 500", consecutiveFailures: failures });
 
 test("the command in an issue keeps an odd board id in one argument", () => {
   const body = (slug) => issueBody(health(stateWith(broken(slug, 5)))[0]);
-  assert.match(body("Resolve AI"), /--id 'ashby:Resolve AI'`\./);
-  assert.match(body("o'x; id"), /--id 'ashby:o'\\''x; id'`\./);
+  assert.match(body("Resolve AI"), /--id 'ashby:Resolve AI'` on the saved state/);
+  assert.match(body("o'x; id"), /--id 'ashby:o'\\''x; id'` on the saved state/);
 });
 
 test("an issue closed as not planned stays closed", async () => {
@@ -194,6 +206,21 @@ test("an outage opens a limited number of issues, the longest failures first", a
   assert.match(gh.issues[0].title, new RegExp(`c${MAX_OPEN + 4} `));
   await sync(state, gh, 6);
   assert.equal(gh.issues.length, MAX_OPEN, "the next run adds none");
+});
+
+test("an issue that could not be closed still counts as open", async () => {
+  const others = Array.from({ length: MAX_OPEN - 1 }, (_, i) => broken(`c${i}`, 5));
+  const gh = github();
+  await sync(stateWith(broken("acme", 5), ...others), gh, 5);
+  const state = stateWith(company("acme", { lastAtsSuccessAt: at(6) }), ...others, broken("next", 4));
+  await assert.rejects(syncIssues(health(state), async (method, url, body) => {
+    if (body?.state === "closed") throw new Error("HTTP 502");
+    return gh.api(method, url, body);
+  }, { now: at(6), log: () => {} }), /HTTP 502/);
+  assert.equal(gh.issues.length, MAX_OPEN);
+  await sync(state, gh, 6);
+  assert.equal(gh.issues.filter((i) => i.state === "open").length, MAX_OPEN);
+  assert.match(gh.issues.at(-1).title, /next/);
 });
 
 test("issues on a second page count, and other people's issues are left alone", async () => {

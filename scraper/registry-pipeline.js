@@ -4,7 +4,7 @@ const { fetchAll, fetchCompany } = require("./ats");
 const { dedupe, isBlockedCompany, companyCountry, inCountry, matchIndiaCity } = require("./match");
 const { resolveCareers } = require("./careers");
 const {
-  DAY, DISCOVERY_INTERVAL, REPAIR_INTERVAL, due, domainOf, onDomain, ingestBoard,
+  DAY, DISCOVERY_INTERVAL, REPAIR_INTERVAL, due, failedRead, domainOf, onDomain, ingestBoard,
   findCompany, recordDomainConflict, confirmDomain, atsEntry, compactBoardJobs,
 } = require("./registry");
 const { INDIA_PORTFOLIOS, isIndianFirm } = require("./india");
@@ -207,7 +207,7 @@ async function refreshRegistry(state, onEvent = () => {}, options = {}) {
       discovery.succeeded++;
     } else {
       const reason = result.reason || "Invalid discovery response";
-      state.boards[id] = { ...prior, lastAttemptAt: now, lastError: reason, consecutiveFailures: (prior?.consecutiveFailures || 0) + 1 };
+      state.boards[id] = { ...prior, lastAttemptAt: now, ...failedRead(prior, reason, now) };
       discovery.errors.push({ firmId: id, reason });
     }
   }
@@ -264,8 +264,7 @@ async function refreshRegistry(state, onEvent = () => {}, options = {}) {
         unchanged++;
       } else if (result?.ok && Array.isArray(result.jobs)) recordSuccess(co, result, now, [...(fallback.get(co.id) || []), ...co.lastJobs]);
       else {
-        co.consecutiveFailures = (co.consecutiveFailures || 0) + 1;
-        co.lastError = result?.reason || "No valid ATS response";
+        Object.assign(co, failedRead(co, result?.reason || "No valid ATS response", now));
       }
     }
 

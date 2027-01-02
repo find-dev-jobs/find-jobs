@@ -25,7 +25,8 @@ function howToFix(board) {
     // An id can hold a space or a quote: it comes from the address of the board.
     const id = `'${board.companyId.replaceAll("'", "'\\''")}'`;
     return "Find where the company lists its jobs today and post the link here. A maintainer can then run " +
-      `${code(`node scripts/companies.js add <careers-or-board-url> --website <website> --id ${id}`)}. ` +
+      `${code(`node scripts/companies.js add <careers-or-board-url> --website <website> --id ${id}`)} ` +
+      "on the saved state of the scheduled runs, as `docs/operations.md` says under \"When a board breaks\". " +
       "If the board still opens in a browser, its format may have changed: the adapters are in `scraper/ats.js`.";
   }
   return board.id.startsWith("portfolio:")
@@ -52,7 +53,7 @@ function issueBody(board) {
   ].join("\n");
 }
 
-const isBroken = (board, now) => board.failures >= FAILED_RUNS && due(board.lastSuccessAt || board.firstSeenAt, DAY, now);
+const isBroken = (board, now) => board.failures >= FAILED_RUNS && due(board.failingSince, DAY, now);
 
 /** Brings the issues in line with `boards` (boardHealth). `api(method, path, body)` is the repository's REST API. */
 async function syncIssues(boards, api, { now = new Date().toISOString(), log = console.log } = {}) {
@@ -75,15 +76,16 @@ async function syncIssues(boards, api, { now = new Date().toISOString(), log = c
   let open = 0;
   for (const [id, issue] of issues) {
     if (issue.state !== "open") continue;
+    open++;
     const board = byId.get(id);
     if (board?.error) {
-      open++;
       const body = issueBody(board);
       if (body !== issue.body) await attempt(`#${issue.number}`, () => api("PATCH", `/issues/${issue.number}`, { body }));
       continue;
     }
     await attempt(`#${issue.number}`, async () => {
       await api("PATCH", `/issues/${issue.number}`, { state: "closed", state_reason: "completed" });
+      open--;
       log(`Closed #${issue.number}: ${id}`);
       await api("POST", `/issues/${issue.number}/comments`, {
         body: board ? `The scraper read this board again on ${day(board.lastSuccessAt)}.` : "The scraper no longer reads this board.",

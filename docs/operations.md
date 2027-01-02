@@ -60,6 +60,17 @@ A board that breaks again gets the same issue back. At most 20 are open at once,
 boards with the most failed runs first. Close an issue as **not planned** to keep it
 closed.
 
+The scheduled runs keep their own state in S3, so a company's new address has to go
+there. Pause the schedule and let an active run finish, then:
+
+```sh
+node scripts/scraper-state.js restore
+node scripts/companies.js add <careers-or-board-url> --website <website> --id <company-id>
+node scripts/scraper-state.js save
+```
+
+Resume the schedule after that. The issue has the command with the company's ID.
+
 ## Reviewing company suggestions
 
 Visitors can write a suggestion in one field, including a company name, website, or careers link

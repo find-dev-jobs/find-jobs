@@ -15,7 +15,7 @@
 const { INDIA_PORTFOLIOS } = require("./india");
 const { resolveCareers } = require("./careers");
 const { isSupported } = require("./ats");
-const { DAY, due, domainOf, onDomain, observeCompany, recordDomainConflict } = require("./registry");
+const { DAY, due, failedRead, domainOf, onDomain, observeCompany, recordDomainConflict } = require("./registry");
 
 const PORTFOLIO_INTERVAL = 7 * DAY;
 const RESOLVE_INTERVAL = 30 * DAY;
@@ -264,7 +264,7 @@ async function discoverPortfolios(state, options = {}) {
       p.firms[id] = { lastDiscoveryAt: now, lastAttemptAt: now, lastError: null, companies: companies.length };
       summary.firms++;
     } catch (err) {
-      p.firms[id] = { ...prior, lastAttemptAt: now, lastError: err.message, consecutiveFailures: (prior.consecutiveFailures || 0) + 1 };
+      p.firms[id] = { ...prior, lastAttemptAt: now, ...failedRead(prior, err.message, now) };
       summary.firmErrors.push({ firmId: id, reason: err.message });
     }
     onEvent("progress", { phase: "portfolios", firmId: id, count: p.firms[id].companies ?? 0, error: p.firms[id].lastError });
