@@ -20,9 +20,11 @@ on:
   workflow_dispatch: # lets you force a scrape from the Actions tab
 
 # Hosting is Cloudflare Pages, not GitHub Pages: Pages will not publish a private
-# repo on a free plan, and this repo is private. Nothing here writes to the repo.
+# repo on a free plan, and this repo is private. Nothing here writes to the repo;
+# `issues` is for the `board broken` issues of the last step.
 permissions:
   contents: read
+  issues: write
 
 # A scheduled run and a manual run must not deploy over each other. Queue rather than
 # cancel, so an in-flight scrape isn't thrown away half-done.
@@ -185,3 +187,11 @@ jobs:
           aws cloudfront create-invalidation \
             --distribution-id E1ST056VLPSM75 --paths "/*" \
             --query 'Invalidation.[Id,Status]' --output text
+
+      # Last and allowed to fail: the site is published by now, and the next run tries
+      # again.
+      - name: Open and close issues for broken boards
+        continue-on-error: true
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node scripts/board-issues.js

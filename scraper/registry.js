@@ -231,6 +231,12 @@ async function loadState(file = STATE_FILE, { seedFile = SEED_FILE, portfolioSee
   return validateState(state);
 }
 
+/** What a failed read adds to the record of a board: the error and how long the streak is. */
+function failedRead(prior, reason, now) {
+  const failures = prior?.consecutiveFailures || 0;
+  return { lastError: reason, consecutiveFailures: failures + 1, failingSince: (failures && prior.failingSince) || now };
+}
+
 function atsEntry(co) { return { ...co, firms: new Set(co.firms) }; }
 function seedPayload(state) {
   return { version: 1, companies: Object.values(state.companies).sort((a, b) => a.id.localeCompare(b.id)).map((co) => {
@@ -240,6 +246,6 @@ function seedPayload(state) {
 }
 module.exports = {
   DAY, DISCOVERY_INTERVAL, HEADCOUNT_INTERVAL, REPAIR_INTERVAL, STATE_FILE, SEED_FILE, PORTFOLIO_SEED_FILE,
-  due, domainOf, onDomain, emptyState, validateState, readJson, atomicJson, withStateLock,
+  due, failedRead, domainOf, onDomain, emptyState, validateState, readJson, atomicJson, withStateLock,
   boardKey, findCompany, observeCompany, recordDomainConflict, confirmDomain, ingestBoard, compactBoardJobs, seedResults, loadState, atsEntry, seedPayload,
 };

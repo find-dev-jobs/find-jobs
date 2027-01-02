@@ -44,6 +44,33 @@ the same paths, so the pages work the same in both places:
 Schedule: `0 18,0 * * *` UTC, which is 11am/5pm PDT in summer and 10am/4pm PST in
 winter. GitHub disables cron workflows after 60 days without a push.
 
+## When a board breaks
+
+The page of each **Scrape and deploy** run on GitHub has two tables: investor boards by
+platform, and company boards by ATS. They show how many boards were read, how many are
+stale (not read now, but what was found earlier is still listed) or failed (never read),
+the roles added and removed since the run before, and how long the phase took. Roles are
+counted before classification drops the ones that are not software jobs. The boards that
+could not be read are listed below each table with their errors.
+
+The last step of the run (`scripts/board-issues.js`) keeps one `board broken` issue per
+board. It opens the issue once the board has failed three runs in a row and for at least
+a day, rewrites its text after every run, and closes it when the board can be read again.
+A board that breaks again gets the same issue back. At most 20 are open at once, the
+boards with the most failed runs first. Close an issue as **not planned** to keep it
+closed.
+
+The scheduled runs keep their own state in S3, so a company's new address has to go
+there. Pause the schedule and let an active run finish, then:
+
+```sh
+node scripts/scraper-state.js restore
+node scripts/companies.js add <careers-or-board-url> --website <website> --id <company-id>
+node scripts/scraper-state.js save
+```
+
+Resume the schedule after that. The issue has the command with the company's ID.
+
 ## Reviewing company suggestions
 
 Visitors can write a suggestion in one field, including a company name, website, or careers link
