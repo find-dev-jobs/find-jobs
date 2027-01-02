@@ -9,9 +9,12 @@ const zlib = require("node:zlib");
 const { pipeline } = require("node:stream");
 
 const REDIRECTS = new Set([301, 302, 303, 307, 308]);
+// Like fetch, keep what arrived of a page whose compressed data ends early.
+const gunzip = () => zlib.createGunzip({ finishFlush: zlib.constants.Z_SYNC_FLUSH });
 const DECODERS = {
-  // Like fetch, keep what arrived of a page whose compressed data ends early.
-  gzip: () => zlib.createGunzip({ finishFlush: zlib.constants.Z_SYNC_FLUSH }),
+  gzip: gunzip,
+  "x-gzip": gunzip,
+  deflate: () => zlib.createInflate({ finishFlush: zlib.constants.Z_SYNC_FLUSH }),
   br: () => zlib.createBrotliDecompress({ finishFlush: zlib.constants.BROTLI_OPERATION_FLUSH }),
 };
 // Connections of their own, so one that something else opened unchecked is never reused.
@@ -53,14 +56,25 @@ function publicLookup(host, options, done) {
 function open(url, headers, signal) {
   return new Promise((resolve, reject) => {
     const client = url.protocol === "https:" ? https : http;
-    client.get(url, { headers, signal, lookup: publicLookup, agent: AGENTS[url.protocol] }, resolve).on("error", reject);
+    client.get(url, { headers, signal, lookup: publicLookup, agent: AGENTS[url.protocol] }, resolve)
+      .on("error", reject)
+      // Without this, such an answer closes the connection and the promise never settles.
+      .on("upgrade", (res, socket) => { socket.destroy(); reject(new Error("Unexpected protocol upgrade")); });
   });
+}
+
+// What unpacks an answer, in order: "gzip, br" was packed with gzip first, so br comes off
+// first. Like fetch, an answer with a coding nobody knows is left as it is.
+function decoders(contentEncoding = "") {
+  const codings = contentEncoding.toLowerCase().split(",").map((coding) => coding.trim()).filter(Boolean);
+  if (codings.length > 5) throw new Error("Too many content encodings");
+  return codings.every((coding) => Object.hasOwn(DECODERS, coding)) ? codings.reverse().map((coding) => DECODERS[coding]()) : [];
 }
 
 // The body up to maxBytes, counted after unpacking: a small answer can unpack to a huge one.
 async function readBody(res, { maxBytes, truncate }) {
-  const decoder = DECODERS[String(res.headers["content-encoding"] || "").trim().toLowerCase()];
-  const stream = decoder ? pipeline(res, decoder(), () => {}) : res;
+  const unpack = decoders(res.headers["content-encoding"]);
+  const stream = unpack.length ? pipeline(res, ...unpack, () => {}) : res;
   const chunks = [];
   let bytes = 0;
   for await (const chunk of stream) {
@@ -95,7 +109,8 @@ async function readPublicPage(raw, { headers, timeout, totalTimeout, maxBytes, t
     if (REDIRECTS.has(status) && res.headers.location) {
       res.destroy();
       if (followed === redirects) throw new Error("Too many redirects");
-      const next = new URL(res.headers.location, url);
+      // Node gives a header's bytes as Latin-1; an address like /café is sent as UTF-8.
+      const next = new URL(Buffer.from(res.headers.location, "latin1").toString("utf8"), url);
       if (stopAt(next.href)) return { status, url: next.href, body: "" };
       url = publicUrl(next);
       continue;

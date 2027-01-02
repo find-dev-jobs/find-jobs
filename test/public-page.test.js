@@ -97,6 +97,42 @@ test("every redirect is checked like the first address", async (t) => {
   assert.equal(seen.requests.length, 1 + LIMITS.redirects);
 });
 
+test("a redirect to an address with accents is followed, written out or encoded", async (t) => {
+  const utf8 = (text) => Buffer.from(text).toString("latin1"); // the bytes, as Node takes them for a header
+  await internet(t, { "acme.test": [PUBLIC] }, {
+    "http://acme.test/raw": { status: 302, headers: { location: utf8("/café") } },
+    "http://acme.test/encoded": { status: 302, headers: { location: "/caf%C3%A9" } },
+    "http://acme.test/caf%C3%A9": { body: "arrived" },
+  });
+  for (const path of ["raw", "encoded"]) assert.equal((await readPublicPage(`http://acme.test/${path}`, LIMITS)).body, "arrived", path);
+});
+
+test("every way a page can be packed is unpacked, and its size counted after that", async (t) => {
+  const { gzipSync, brotliCompressSync, deflateSync } = zlib;
+  const page = (encoding, body) => ({ headers: { "content-encoding": encoding }, body });
+  await internet(t, { "acme.test": [PUBLIC] }, {
+    "http://acme.test/br": page("br", brotliCompressSync("héllo")),
+    "http://acme.test/deflate": page("deflate", deflateSync("héllo")),
+    "http://acme.test/x-gzip": page("X-GZIP", gzipSync("héllo")),
+    "http://acme.test/both": page("gzip, br", brotliCompressSync(gzipSync("héllo"))),
+    "http://acme.test/unknown": page("identity", "héllo"),
+    "http://acme.test/long": page("gzip, br", brotliCompressSync(gzipSync("x".repeat(500_000)))),
+    "http://acme.test/many": page("gzip,gzip,gzip,gzip,gzip,gzip", "x"),
+  });
+  for (const path of ["br", "deflate", "x-gzip", "both", "unknown"]) {
+    assert.equal((await readPublicPage(`http://acme.test/${path}`, LIMITS)).body, "héllo", path);
+  }
+  await assert.rejects(readPublicPage("http://acme.test/long", LIMITS), /exceeds 1000 bytes/);
+  await assert.rejects(readPublicPage("http://acme.test/many", LIMITS), /Too many content encodings/);
+});
+
+test("an answer that switches to another protocol is an error", { timeout: 5000 }, async (t) => {
+  await internet(t, { "acme.test": [PUBLIC] }, {
+    "http://acme.test/": { status: 101, headers: { connection: "upgrade", upgrade: "websocket" } },
+  });
+  await assert.rejects(readPublicPage("http://acme.test/", LIMITS), /Unexpected protocol upgrade/);
+});
+
 test("a long page is refused or cut off by its unpacked size, and a slow one is given up", async (t) => {
   await internet(t, { "acme.test": [PUBLIC], "slow.test": "no answer" }, {
     "http://acme.test/": { headers: { "content-encoding": "gzip" }, body: zlib.gzipSync("x".repeat(500_000)) },
