@@ -195,7 +195,7 @@ async function main(){
     const send = page.getByRole('button', { name: 'Send suggestion' });
     await send.click();
     await page.getByRole('alert').filter({ hasText: 'Please try again' }).waitFor();
-    await page.getByRole('link', { name: 'Investors', exact: true }).first().click();
+    await page.getByRole('link', { name: 'Jobs by investor', exact: true }).first().click();
     await page.waitForURL('**/firms.html');
     await page.goBack();
     await page.reload(); // also cover browsers that recreate the document

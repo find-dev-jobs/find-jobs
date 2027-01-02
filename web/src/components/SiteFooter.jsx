@@ -2,8 +2,8 @@
 //
 // <SiteFooter>{page-specific blocks}</SiteFooter>
 //   Renders the page's own blocks (each a <section> with an <h3> and text), then what
-//   every page shares: the privacy note, Star on GitHub, Contribute, the like heart, email
-//   and LinkedIn.
+//   every page shares: the Jobs by investor link, the privacy note, Star on GitHub,
+//   Contribute, the like heart, email and LinkedIn.
 //
 // The blocks are styled from here (the h3s, paragraphs and links inside them), so a
 // page writes plain markup. The footer sits at the foot of the window on a short page:
@@ -94,11 +94,16 @@ const BLOCKS = cn(
   "[&_a]:font-medium [&_a]:text-foreground [&_a]:underline [&_a]:underline-offset-4",
 );
 
-/** What every footer ends with: the privacy note, then Star on GitHub, Contribute, the like heart, email and LinkedIn. */
+/** What every footer ends with: the jobs-by-investor link, the privacy note, then Star on GitHub, Contribute, the like heart, email and LinkedIn. */
 export function FooterShared({ className }) {
   return (
     <div className={cn("flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between", className)}>
-      <PrivacyNote />
+      <div className="flex flex-col items-start gap-3">
+        {/* The investor directory's one link on every page: it is not in the header. */}
+        <a href="/firms.html" data-investors="footer"
+          className="rounded-sm text-sm font-medium text-foreground underline underline-offset-4 outline-none focus-visible:ring-3 focus-visible:ring-ring">Jobs by investor</a>
+        <PrivacyNote />
+      </div>
       <div className="-my-1 -ml-2 flex shrink-0 items-center gap-1 sm:-mr-2 sm:ml-0">
         <StarOnGitHub place="footer" />
         <Contribute />

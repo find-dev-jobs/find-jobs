@@ -186,7 +186,7 @@ function staticBody(page) {
     `<p>${escapeHtml(page.intro)}</p>`,
     roles.length ? `<ul class="seo-jobs">${roles.join("")}</ul>${more}` : "",
     ...related,
-    `<h2>Browse</h2><ul class="seo-links"><li><a href="./">All engineering jobs</a></li><li><a href="firms">All investors</a></li><li><a href="about">About Find Dev Jobs</a></li></ul>`,
+    `<h2>Browse</h2><ul class="seo-links"><li><a href="./">All engineering jobs</a></li><li><a href="firms">Jobs by investor</a></li><li><a href="about">About Find Dev Jobs</a></li></ul>`,
     `</div>`,
   ].join("");
 }
